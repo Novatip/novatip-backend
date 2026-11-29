@@ -20,8 +20,7 @@ import {
   revokeCreatorTokens,
 } from "../../redis.js";
 import { resolveJarId } from "./jar-id.js";
-import { RESERVED_SLUGS } from "./reserved-slugs.js";
-import { CREATOR_SLUG_REGEX } from "../../utils/validation.js";
+import { assertValidSlug, isValidSlug } from "./slug-validation.js";
 
 // Re-exported so callers keep importing the creator API from one place.
 export { jarIdForSlug, resolveJarId } from "./jar-id.js";
@@ -190,21 +189,7 @@ async function recordSlugRelease(
  * claim is the one-time transition off the sign-in placeholder).
  */
 export async function claimSlug(input: ClaimSlugInput) {
-  if (!CREATOR_SLUG_REGEX.test(input.slug)) {
-    throw Object.assign(
-      new Error(
-        "Slug must be 3–32 characters: lowercase letters, numbers, hyphens, underscores.",
-      ),
-      { statusCode: 400 },
-    );
-  }
-
-  if (RESERVED_SLUGS.has(input.slug)) {
-    throw Object.assign(
-      new Error(`"${input.slug}" is a reserved slug and can't be claimed.`),
-      { statusCode: 400 },
-    );
-  }
+  assertValidSlug(input.slug);
 
   const jarId = resolveJarId(input.slug, input.jarId);
 
@@ -329,21 +314,7 @@ export interface RenameSlugInput {
  * are rate-limited.
  */
 export async function renameSlug(input: RenameSlugInput) {
-  if (!CREATOR_SLUG_REGEX.test(input.slug)) {
-    throw Object.assign(
-      new Error(
-        "Slug must be 3–32 characters: lowercase letters, numbers, hyphens, underscores.",
-      ),
-      { statusCode: 400 },
-    );
-  }
-
-  if (RESERVED_SLUGS.has(input.slug)) {
-    throw Object.assign(
-      new Error(`"${input.slug}" is a reserved slug and can't be claimed.`),
-      { statusCode: 400 },
-    );
-  }
+  assertValidSlug(input.slug);
 
   const current = await db.creator.findUnique({
     where: { id: input.creatorId },
@@ -639,8 +610,7 @@ export async function isSlugAvailable(
   slug: string,
   viewerId?: string,
 ): Promise<boolean> {
-  if (!CREATOR_SLUG_REGEX.test(slug)) return false;
-  if (RESERVED_SLUGS.has(slug)) return false;
+  if (!isValidSlug(slug)) return false;
   const existing = await db.creator.findUnique({ where: { slug } });
   if (existing) return false;
   const hold = await activeSlugHold(slug);

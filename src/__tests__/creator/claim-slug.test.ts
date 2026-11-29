@@ -55,10 +55,25 @@ const cacheInvalidateMock = jest.fn<(key: string) => Promise<void>>();
 const releasedFindUniqueMock =
   jest.fn<(args: { where: { slug: string } }) => Promise<null>>();
 const releasedUpsertMock = jest.fn<(args: unknown) => Promise<unknown>>();
+const transactionMock = jest.fn(
+  async (
+    callback: (tx: {
+      creator: { update: typeof updateMock };
+      tip: { updateMany: () => Promise<void> };
+      releasedSlug: { upsert: typeof releasedUpsertMock };
+    }) => Promise<unknown>,
+  ) =>
+    callback({
+      creator: { update: updateMock },
+      tip: { updateMany: async () => undefined },
+      releasedSlug: { upsert: releasedUpsertMock },
+    }),
+);
 
 jest.unstable_mockModule("../../db.js", () => ({
   db: {
     creator: { findUnique: findUniqueMock, update: updateMock },
+    $transaction: transactionMock,
     releasedSlug: {
       findUnique: releasedFindUniqueMock,
       upsert: releasedUpsertMock,
@@ -114,6 +129,20 @@ function recordNotFoundError(): Prisma.PrismaClientKnownRequestError {
 beforeEach(() => {
   findUniqueMock.mockReset();
   updateMock.mockReset();
+  transactionMock.mockReset().mockImplementation(
+    async (
+      callback: (tx: {
+        creator: { update: typeof updateMock };
+        tip: { updateMany: () => Promise<void> };
+        releasedSlug: { upsert: typeof releasedUpsertMock };
+      }) => Promise<unknown>,
+    ) =>
+      callback({
+        creator: { update: updateMock },
+        tip: { updateMany: async () => undefined },
+        releasedSlug: { upsert: releasedUpsertMock },
+      }),
+  );
   cacheInvalidateMock.mockReset();
   releasedFindUniqueMock.mockReset().mockResolvedValue(null);
   releasedUpsertMock.mockReset();
@@ -128,9 +157,13 @@ describe("an invalid slug", () => {
     ["a disallowed character", "al.ice"],
     ["a space", "al ice"],
   ])("rejects %s with a 400, not a 500", async (_label, slug) => {
-    await expect(claimSlug({ creatorId: CREATOR, slug })).rejects.toMatchObject(
-      { statusCode: 400 },
-    );
+    await expect(
+      claimSlug({ creatorId: CREATOR, slug }),
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      message:
+        "Slug must be 3–32 characters: lowercase letters, numbers, hyphens, underscores.",
+    });
 
     // Rejected before any query is even attempted.
     expect(findUniqueMock).not.toHaveBeenCalled();
@@ -144,7 +177,10 @@ describe("a reserved slug", () => {
     async (slug) => {
       await expect(
         claimSlug({ creatorId: CREATOR, slug }),
-      ).rejects.toMatchObject({ statusCode: 400 });
+      ).rejects.toMatchObject({
+        statusCode: 400,
+        message: `"${slug}" is a reserved slug and can't be claimed.`,
+      });
 
       expect(findUniqueMock).not.toHaveBeenCalled();
       expect(updateMock).not.toHaveBeenCalled();
