@@ -137,7 +137,7 @@ model Webhook {
 
   deliveries WebhookDelivery[]
 
-  @@index([creatorId])
+  @@unique([creatorId, url])
 }
 
 model WebhookDelivery {

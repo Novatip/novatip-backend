@@ -3,6 +3,7 @@
  *
  * GET    /api/v1/webhooks        — list creator's webhooks (auth)
  * POST   /api/v1/webhooks        — register a new webhook (auth)
+ *                                  409 WEBHOOK_URL_EXISTS for a duplicate URL
  *                                  409 WEBHOOK_LIMIT_REACHED once the creator
  *                                  holds MAX_WEBHOOKS_PER_CREATOR webhooks
  * PATCH  /api/v1/webhooks/:id    — enable or disable a webhook (auth)

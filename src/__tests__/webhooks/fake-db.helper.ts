@@ -19,6 +19,7 @@
  * testPathIgnorePatterns.
  */
 
+import { Prisma } from "@prisma/client";
 import {
   encryptWebhookSecret,
   parseWebhookEncryptionKey,
@@ -78,6 +79,7 @@ type OrderBy = Record<string, "asc" | "desc">;
 interface WebhookWhere {
   id?: string;
   creatorId?: string;
+  url?: string;
   secret?: string;
 }
 
@@ -129,6 +131,7 @@ function matches(row: FakeWebhook, where: WebhookWhere = {}): boolean {
   if (where.creatorId !== undefined && row.creatorId !== where.creatorId) {
     return false;
   }
+  if (where.url !== undefined && row.url !== where.url) return false;
   if (where.secret !== undefined && row.secret !== where.secret) return false;
   return true;
 }
@@ -196,6 +199,20 @@ export function createFakeDb(): FakeDb {
         data: { creatorId: string; url: string; secret: string };
         select?: Select;
       }): Promise<Projected> => {
+        const duplicate = [...webhooks.values()].some(
+          (row) => row.creatorId === data.creatorId && row.url === data.url,
+        );
+        if (duplicate) {
+          throw new Prisma.PrismaClientKnownRequestError(
+            "Unique constraint failed on the fields: (creatorId, url)",
+            {
+              code: "P2002",
+              clientVersion: "5.22.0",
+              meta: { target: ["creatorId", "url"] },
+            },
+          );
+        }
+
         const now = tick();
         const row: FakeWebhook = {
           id: nextId("wh"),

@@ -111,6 +111,14 @@ beforeEach(async () => {
       }
     },
   );
+  app.setErrorHandler((error, _request, reply) => {
+    reply.status(error.statusCode ?? 500).send({
+      error: {
+        code: error.code ?? "INTERNAL_SERVER_ERROR",
+        message: error.message,
+      },
+    });
+  });
   await app.register(webhookRoutes);
   await app.ready();
 });
@@ -153,6 +161,30 @@ describe("GET /", () => {
 });
 
 describe("POST /", () => {
+  it("returns 409 WEBHOOK_URL_EXISTS when the creator already registered the URL", async () => {
+    createWebhookMock.mockRejectedValueOnce(
+      Object.assign(new Error("This webhook URL is already registered."), {
+        statusCode: 409,
+        code: "WEBHOOK_URL_EXISTS",
+      }),
+    );
+
+    const res = await app.inject({
+      method: "POST",
+      url: "/",
+      headers: authHeaders(),
+      payload: { url: "https://example.com/hook" },
+    });
+
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({
+      error: {
+        code: "WEBHOOK_URL_EXISTS",
+        message: "This webhook URL is already registered.",
+      },
+    });
+  });
+
   it("returns 400 for a non-https URL", async () => {
     const res = await app.inject({
       method: "POST",
@@ -226,10 +258,7 @@ describe("POST /", () => {
       url: "/",
       headers: authHeaders(),
     });
-    const listed = listedResponse.json().webhooks[0] as Record<
-      string,
-      unknown
-    >;
+    const listed = listedResponse.json().webhooks[0] as Record<string, unknown>;
     expect(Object.keys(created).sort()).toEqual(
       [...Object.keys(listed), "secret"].sort(),
     );

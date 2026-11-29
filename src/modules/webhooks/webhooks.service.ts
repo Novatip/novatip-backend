@@ -13,6 +13,7 @@
  */
 
 import { createHmac, randomBytes } from "crypto";
+import { Prisma } from "@prisma/client";
 import { db } from "../../db.js";
 import { config } from "../../config.js";
 import type { TipEvent } from "@novatip/sdk";
@@ -36,6 +37,7 @@ import {
   assertWebhookUrlForRegistration,
 } from "./webhook-url.js";
 import { postWebhook } from "./webhook-request.js";
+import { normalizeWebhookUrl } from "./url-normalization.js";
 
 const webhookLogger = logger.child({ component: "webhook" });
 
@@ -734,6 +736,7 @@ export const MIN_WEBHOOK_SECRET_LENGTH = 16;
 
 /** Upper bound on caller-supplied signing secrets. */
 export const MAX_WEBHOOK_SECRET_LENGTH = 256;
+export const WEBHOOK_URL_EXISTS_CODE = "WEBHOOK_URL_EXISTS";
 
 function assertSecretLength(secret: string): void {
   if (secret.length < MIN_WEBHOOK_SECRET_LENGTH) {
@@ -757,6 +760,16 @@ function assertSecretLength(secret: string): void {
   );
 }
 
+function webhookUrlExistsError(): Error & {
+  statusCode: number;
+  code: string;
+} {
+  return Object.assign(new Error("This webhook URL is already registered."), {
+    statusCode: 409,
+    code: WEBHOOK_URL_EXISTS_CODE,
+  });
+}
+
 /**
  * Register a webhook, rejecting the request once the creator is at the cap.
  *
@@ -770,6 +783,7 @@ export async function createWebhook(
 ) {
   assertSecretLength(secret);
   assertWebhookUrlForRegistration(url);
+  const normalizedUrl = normalizeWebhookUrl(url);
   const encryptedSecret = encryptWebhookSecret(
     secret,
     getWebhookEncryptionKey(),
@@ -777,25 +791,49 @@ export async function createWebhook(
 
   const limit = webhookLimit();
 
-  // No cap configured — skip the extra round trip entirely.
-  if (limit === null) {
-    return db.webhook.create({
-      data: { creatorId, url, secret: encryptedSecret },
-      select: webhookSelect,
-    });
-  }
+  try {
+    // No cap configured — skip the extra round trip entirely.
+    if (limit === null) {
+      return await db.webhook.create({
+        data: { creatorId, url: normalizedUrl, secret: encryptedSecret },
+        select: webhookSelect,
+      });
+    }
 
-  return db.$transaction(async (tx) => {
-    await tx.$queryRaw`
-      SELECT "id" FROM "Creator" WHERE "id" = ${creatorId} FOR UPDATE
-    `;
-    const existing = await tx.webhook.count({ where: { creatorId } });
-    assertWebhookLimit(existing, limit);
-    return tx.webhook.create({
-      data: { creatorId, url, secret: encryptedSecret },
-      select: webhookSelect,
+    return await db.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT "id" FROM "Creator" WHERE "id" = ${creatorId} FOR UPDATE
+      `;
+      const duplicate = await tx.webhook.findFirst({
+        where: { creatorId, url: normalizedUrl },
+        select: { id: true },
+      });
+      if (duplicate) throw webhookUrlExistsError();
+
+      const existing = await tx.webhook.count({ where: { creatorId } });
+      assertWebhookLimit(existing, limit);
+      return tx.webhook.create({
+        data: { creatorId, url: normalizedUrl, secret: encryptedSecret },
+        select: webhookSelect,
+      });
     });
-  });
+  } catch (err) {
+    if (
+      err instanceof Prisma.PrismaClientKnownRequestError &&
+      err.code === "P2002"
+    ) {
+      const target = (err.meta as { target?: unknown } | undefined)?.target;
+      const conflictsOnWebhookUrl =
+        (Array.isArray(target) &&
+          target.includes("creatorId") &&
+          target.includes("url")) ||
+        target === "Webhook_creatorId_url_key";
+      if (conflictsOnWebhookUrl) {
+        throw webhookUrlExistsError();
+      }
+    }
+    throw err;
+  }
 }
 
 /** Page size used when the caller does not ask for one. */
