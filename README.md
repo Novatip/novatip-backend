@@ -141,6 +141,7 @@ JWT_EXPIRES_IN - JWT expiration time in time span format (default: 7d; examples:
 TIP_SPLITTER_CONTRACT_ID (required) - Deployed contract ID
 WEBHOOK_ENCRYPTION_KEY (required in production) - 32-byte AES-256-GCM key as 64 hex characters; generate with `openssl rand -hex 32`. Keep it outside the database and do not change it after webhook secrets are encrypted.
 WEBHOOK_ALLOW_PRIVATE_HOSTS - Allow webhook URLs to target private IP addresses (default: false; local development only)
+WEBHOOK_AUTO_DISABLE_AFTER - Consecutive failed automatic deliveries before a webhook is disabled and its creator notified (default: 0, which disables automatic deactivation)
 PORT - Server port (default: 3001)
 HOST - Server bind address (default: 0.0.0.0)
 NODE_ENV - development | production | test (default: development)

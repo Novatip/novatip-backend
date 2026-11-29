@@ -1,0 +1,2 @@
+ALTER TABLE "Webhook"
+ADD COLUMN "consecutiveFailures" INTEGER NOT NULL DEFAULT 0;

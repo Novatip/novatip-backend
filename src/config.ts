@@ -267,6 +267,11 @@ export const config = {
   webhooks: {
     encryptionKey: webhookEncryptionKey,
     allowPrivateHosts: optionalBoolean("WEBHOOK_ALLOW_PRIVATE_HOSTS", false),
+    /**
+     * Consecutive automatic delivery failures before a webhook is disabled.
+     * Set to 0 to keep webhooks enabled regardless of failures.
+     */
+    autoDisableAfter: optionalInt("WEBHOOK_AUTO_DISABLE_AFTER", 0, 0),
     /** Maximum number of webhook HTTP requests in flight across the process. */
     deliveryConcurrency: optionalInt("WEBHOOK_DELIVERY_CONCURRENCY", 10, 1),
     /**
