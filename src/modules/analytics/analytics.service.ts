@@ -239,7 +239,7 @@ export async function getTopSupporters(
     FROM "Tip"
     WHERE "creatorId" = ${creatorId}
     GROUP BY "fromAddress"
-    ORDER BY SUM(amount::numeric) DESC
+    ORDER BY SUM(amount::numeric) DESC, "fromAddress" ASC
     LIMIT ${take}
   `;
 
