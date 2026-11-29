@@ -39,6 +39,7 @@ export interface FakeWebhook {
   url: string;
   secret: string;
   enabled: boolean;
+  consecutiveFailures: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -79,6 +80,8 @@ interface WebhookWhere {
   id?: string;
   creatorId?: string;
   secret?: string;
+  enabled?: boolean;
+  consecutiveFailures?: { gte: number };
 }
 
 interface DeliveryWhere {
@@ -130,6 +133,15 @@ function matches(row: FakeWebhook, where: WebhookWhere = {}): boolean {
     return false;
   }
   if (where.secret !== undefined && row.secret !== where.secret) return false;
+  if (where.enabled !== undefined && row.enabled !== where.enabled) {
+    return false;
+  }
+  if (
+    where.consecutiveFailures?.gte !== undefined &&
+    row.consecutiveFailures < where.consecutiveFailures.gte
+  ) {
+    return false;
+  }
   return true;
 }
 
@@ -203,6 +215,7 @@ export function createFakeDb(): FakeDb {
           url: data.url,
           secret: encryptWebhookSecret(data.secret, fakeEncryptionKey),
           enabled: true,
+          consecutiveFailures: 0,
           createdAt: now,
           updatedAt: now,
         };
@@ -255,11 +268,13 @@ export function createFakeDb(): FakeDb {
         where,
         select,
       }: {
-        where: { id: string };
+        where: { id: string; enabled?: boolean };
         select?: Select;
       }): Promise<Projected | null> => {
         const row = webhooks.get(where.id);
-        return row === undefined ? null : project(row, select);
+        return row === undefined || !matches(row, where)
+          ? null
+          : project(row, select);
       },
 
       updateMany: async ({
@@ -267,12 +282,24 @@ export function createFakeDb(): FakeDb {
         data,
       }: {
         where: WebhookWhere;
-        data: Partial<Pick<FakeWebhook, "enabled" | "secret" | "url">>;
+        data: {
+          enabled?: boolean;
+          secret?: string;
+          url?: string;
+          consecutiveFailures?: number | { increment: number };
+        };
       }): Promise<{ count: number }> => {
         let count = 0;
         for (const row of webhooks.values()) {
           if (!matches(row, where)) continue;
-          Object.assign(row, data, { updatedAt: tick() });
+          const { consecutiveFailures, ...rest } = data;
+          Object.assign(row, rest, { updatedAt: tick() });
+          if (consecutiveFailures !== undefined) {
+            row.consecutiveFailures =
+              typeof consecutiveFailures === "number"
+                ? consecutiveFailures
+                : row.consecutiveFailures + consecutiveFailures.increment;
+          }
           count += 1;
         }
         return { count };
@@ -438,9 +465,21 @@ export function createFakeDb(): FakeDb {
    * one that says it does not. A test that cares about atomicity asserts that
    * the work went through this method, not that a failure undid it.
    */
+  let transactionTail: Promise<void> = Promise.resolve();
   const client = Object.assign(db, {
-    $transaction: async <T>(fn: (tx: typeof db) => Promise<T>): Promise<T> =>
-      fn(db),
+    $transaction: async <T>(fn: (tx: typeof db) => Promise<T>): Promise<T> => {
+      const previous = transactionTail;
+      let release!: () => void;
+      transactionTail = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await previous;
+      try {
+        return await fn(db);
+      } finally {
+        release();
+      }
+    },
     $queryRaw: async (): Promise<unknown[]> => [],
   });
 
@@ -492,6 +531,7 @@ export function createFakeDb(): FakeDb {
           fakeEncryptionKey,
         ),
         enabled: webhook.enabled ?? true,
+        consecutiveFailures: webhook.consecutiveFailures ?? 0,
         createdAt: webhook.createdAt ?? now,
         updatedAt: webhook.updatedAt ?? now,
       };

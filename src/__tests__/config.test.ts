@@ -8,6 +8,7 @@ const envKeys = [
   "NOTIFICATION_RETENTION_DAYS",
   "EMAIL_MAX_PER_CREATOR_PER_HOUR",
   "WEBHOOK_TIMEOUT_MS",
+  "WEBHOOK_AUTO_DISABLE_AFTER",
   "WEBHOOK_DELIVERY_CONCURRENCY",
   "TIMEOUT_MS",
   "WEBHOOK_MAX_BODY_SIZE",
@@ -52,6 +53,7 @@ beforeEach(() => {
   delete process.env["NOTIFICATION_RETENTION_DAYS"];
   delete process.env["EMAIL_MAX_PER_CREATOR_PER_HOUR"];
   delete process.env["WEBHOOK_TIMEOUT_MS"];
+  delete process.env["WEBHOOK_AUTO_DISABLE_AFTER"];
   delete process.env["WEBHOOK_DELIVERY_CONCURRENCY"];
   delete process.env["TIMEOUT_MS"];
   delete process.env["WEBHOOK_MAX_BODY_SIZE"];
@@ -175,6 +177,25 @@ describe("config.webhooks", () => {
     await expect(loadConfig()).resolves.toMatchObject({
       webhooks: { deliveryConcurrency: 3 },
     });
+  });
+
+  it("disables automatic deactivation by default and accepts a threshold", async () => {
+    await expect(loadConfig()).resolves.toMatchObject({
+      webhooks: { autoDisableAfter: 0 },
+    });
+
+    process.env["WEBHOOK_AUTO_DISABLE_AFTER"] = "5";
+    await expect(loadConfig()).resolves.toMatchObject({
+      webhooks: { autoDisableAfter: 5 },
+    });
+  });
+
+  it("rejects a negative automatic deactivation threshold", async () => {
+    process.env["WEBHOOK_AUTO_DISABLE_AFTER"] = "-1";
+
+    await expect(loadConfig()).rejects.toThrow(
+      "Env var WEBHOOK_AUTO_DISABLE_AFTER must be >= 0",
+    );
   });
 
   it("rejects a non-positive webhook delivery concurrency", async () => {
@@ -448,6 +469,4 @@ describe("config.stellar on mainnet", () => {
     });
   });
 });
-
-
 
