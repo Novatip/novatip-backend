@@ -89,7 +89,11 @@ delivery paths, and the slugs they have released:
   amounts, which can exceed the exact precision of JavaScript numbers. Keeping
   it as a string preserves the full amount without a lossy numeric conversion.
 - **Webhook** stores a creator's target URL, HMAC signing secret, and enabled
-  state. It belongs to one creator and has many delivery-attempt records.
+  state. It belongs to one creator and has many delivery-attempt records. A
+  creator may register a given URL only once: host capitalization and trailing
+  path slashes are normalized, but distinct paths, queries, and protocols are
+  kept separate. An equivalent URL returns HTTP 409 with
+  `WEBHOOK_URL_EXISTS`; different creators may use the same URL.
 - **WebhookDelivery** records an individual attempt to send a webhook,
   including its payload, response status, success state, and attempt time. Each
   delivery belongs to one webhook.
@@ -102,7 +106,8 @@ delivery paths, and the slugs they have released:
 
 Each model's `id` is a primary key, except `ReleasedSlug`, which is keyed by
 `slug`. In addition, `Creator.walletAddress`, `Creator.slug`, `Creator.jarId`,
-and `Tip.txHash` have unique constraints.
+`Tip.txHash`, and the `(Webhook.creatorId, Webhook.url)` pair have unique
+constraints.
 These are enforced by the database, so they also protect against concurrent
 requests or indexer runs that race past an application-level pre-check.
 
