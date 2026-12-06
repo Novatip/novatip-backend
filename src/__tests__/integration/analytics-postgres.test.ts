@@ -249,6 +249,40 @@ describeIf("Analytics Postgres Integration", () => {
         { fromAddress: supporter3, tipCount: 1, totalAmountRaw: "1000000" },
       ]);
     });
+
+    it("orders supporters with equal totals by address ascending", async () => {
+      const supporterA = "GTIEA" + "A".repeat(51);
+      const supporterB = "GTIEB" + "B".repeat(51);
+      const suffix = Date.now();
+
+      await db.tip.createMany({
+        data: [
+          {
+            creatorId,
+            txHash: `tie-${suffix}-1`,
+            ledger: 4100,
+            fromAddress: supporterB,
+            amount: "2000000",
+            ledgerAt: new Date(),
+          },
+          {
+            creatorId,
+            txHash: `tie-${suffix}-2`,
+            ledger: 4101,
+            fromAddress: supporterA,
+            amount: "2000000",
+            ledgerAt: new Date(),
+          },
+        ],
+      });
+
+      const supporters = await getTopSupporters(creatorId, 2);
+
+      expect(supporters).toEqual([
+        { fromAddress: supporterA, tipCount: 1, totalAmountRaw: "2000000" },
+        { fromAddress: supporterB, tipCount: 1, totalAmountRaw: "2000000" },
+      ]);
+    });
   });
 
   describe("getCollaboratorEarnings", () => {

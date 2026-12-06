@@ -333,6 +333,9 @@ GET /notifications - Recent notifications ?limit=20&offset=0&unread=true&cursor=
 POST /notifications/read - Mark notifications as read (JWT)
 PATCH /creators/tips/:tipId/message - Hide or unhide a tip message (JWT)
 
+Top supporters are ordered by total amount tipped descending, then by wallet
+address ascending when totals are equal.
+
 ### Error responses
 
 Errors handled by the global error handler use this envelope:
