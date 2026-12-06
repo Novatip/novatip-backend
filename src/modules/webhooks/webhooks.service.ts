@@ -117,8 +117,8 @@ export interface DeliveryOutcome {
 }
 
 interface DeliveryQueueJob {
-  run: () => Promise<DeliveryOutcome>;
-  resolve: (outcome: DeliveryOutcome) => void;
+  run: () => Promise<DeliveryOutcome | null>;
+  resolve: (outcome: DeliveryOutcome | null) => void;
   reject: (reason: unknown) => void;
 }
 
@@ -161,12 +161,15 @@ function processDeliveryQueue(): void {
 
 function queueDelivery(
   webhook: { id: string; url: string },
+  creatorId: string,
   body: string,
   payload: DeliveryPayload,
-): Promise<DeliveryOutcome> {
+  countConsecutiveFailures: boolean,
+): Promise<DeliveryOutcome | null> {
   return new Promise((resolve, reject) => {
     deliveryQueue.push({
-      run: () => deliver(webhook, body, payload),
+      run: () =>
+        deliver(webhook, creatorId, body, payload, countConsecutiveFailures),
       resolve,
       reject,
     });
@@ -252,9 +255,9 @@ export async function dispatchWebhooks(event: TipEvent): Promise<void> {
 
   await Promise.all(
     creator.webhooks.map(async (webhook) => {
-      let outcome: DeliveryOutcome;
+      let outcome: DeliveryOutcome | null;
       try {
-        outcome = await queueDelivery(webhook, body, payload);
+        outcome = await queueDelivery(webhook, creator.id, body, payload, true);
       } catch (err) {
         webhookLogger.error(
           { err, webhookId: webhook.id },
@@ -267,6 +270,8 @@ export async function dispatchWebhooks(event: TipEvent): Promise<void> {
           attemptedAt: new Date(),
         };
       }
+
+      if (outcome === null) return;
 
       if (!outcome.success) {
         await notifyWebhookFailure(creator.id, {
@@ -287,9 +292,11 @@ export async function dispatchWebhooks(event: TipEvent): Promise<void> {
  */
 async function deliver(
   webhook: { id: string; url: string },
+  creatorId: string,
   body: string,
   payload: DeliveryPayload,
-): Promise<DeliveryOutcome> {
+  countConsecutiveFailures: boolean,
+): Promise<DeliveryOutcome | null> {
   const timestamp = Math.floor(Date.now() / 1000).toString();
   const startTime = Date.now();
 
@@ -300,7 +307,7 @@ async function deliver(
   try {
     const current = await db.webhook.findUnique({
       where: { id: webhook.id },
-      select: { secret: true },
+      select: { secret: true, enabled: true },
     });
     if (!current) {
       // Deleted while queued: nothing to sign with and no row to record on.
@@ -311,6 +318,7 @@ async function deliver(
         attemptedAt: new Date(startTime),
       };
     }
+    if (countConsecutiveFailures && !current.enabled) return null;
     secret = decryptWebhookSecret(current.secret, getWebhookEncryptionKey());
   } catch (err) {
     webhookLogger.error(
@@ -345,14 +353,22 @@ async function deliver(
       );
     }
 
-    return (
+    const outcome =
       attempt ?? {
         statusCode: null,
         success: false,
         response: WEBHOOK_SECRET_DECRYPT_FAILED_CODE,
         attemptedAt: new Date(startTime),
-      }
-    );
+      };
+    if (countConsecutiveFailures) {
+      await updateWebhookFailureState(
+        webhook.id,
+        creatorId,
+        webhook.url,
+        outcome,
+      );
+    }
+    return outcome;
   }
 
   let statusCode: number | undefined;
@@ -436,6 +452,23 @@ async function deliver(
 
   recordWebhookDuration((Date.now() - startTime) / 1000);
   recordWebhookDelivery(success ? "success" : "failure");
+  const outcome =
+    attempt === undefined
+      ? {
+          statusCode: statusCode ?? null,
+          success: false,
+          response: responseText ?? null,
+          attemptedAt: new Date(startTime),
+        }
+      : attempt;
+  if (countConsecutiveFailures) {
+    await updateWebhookFailureState(
+      webhook.id,
+      creatorId,
+      webhook.url,
+      outcome,
+    );
+  }
 
   if (!success) {
     webhookLogger.warn(
@@ -448,18 +481,77 @@ async function deliver(
     );
   }
 
-  if (attempt === undefined) {
-    return {
-      statusCode: statusCode ?? null,
-      success: false,
-      response: responseText ?? null,
-      attemptedAt: new Date(startTime),
-    };
-  }
-
   // Reported straight from the stored row, so what the creator is told and
   // what the delivery history will show them cannot drift apart.
-  return attempt;
+  return outcome;
+}
+
+/**
+ * Update the durable automatic-delivery streak and, under the same row lock,
+ * disable and notify exactly once when the configured threshold is reached.
+ */
+async function updateWebhookFailureState(
+  webhookId: string,
+  creatorId: string,
+  url: string,
+  outcome: DeliveryOutcome,
+): Promise<void> {
+  try {
+    await db.$transaction(async (tx) => {
+      const where = outcome.success
+        ? { id: webhookId }
+        : { id: webhookId, enabled: true };
+      const { count } = await tx.webhook.updateMany({
+        where,
+        data: outcome.success
+          ? { consecutiveFailures: 0 }
+          : { consecutiveFailures: { increment: 1 } },
+      });
+      if (count === 0 || outcome.success) return;
+
+      const threshold = config.webhooks.autoDisableAfter;
+      if (threshold === 0) return;
+
+      const webhook = await tx.webhook.findUnique({
+        where: { id: webhookId },
+        select: { consecutiveFailures: true },
+      });
+      if (!webhook || webhook.consecutiveFailures < threshold) return;
+
+      const disabled = await tx.webhook.updateMany({
+        where: {
+          id: webhookId,
+          enabled: true,
+          consecutiveFailures: { gte: threshold },
+        },
+        data: { enabled: false },
+      });
+      if (disabled.count === 0) return;
+
+      await tx.notification.create({
+        data: {
+          creatorId,
+          type: "WEBHOOK_FAILED",
+          payload: {
+            webhookId,
+            url,
+            statusCode: outcome.statusCode,
+            consecutiveFailures: webhook.consecutiveFailures,
+            autoDisabled: true,
+            message:
+              `This webhook was automatically disabled after ` +
+              `${webhook.consecutiveFailures} consecutive failed deliveries. ` +
+              "Fix the endpoint, then re-enable it in webhook settings.",
+          },
+        },
+      });
+    });
+  } catch (err) {
+    webhookLogger.error(
+      { err, webhookId },
+      "failed to update webhook consecutive failure state",
+    );
+  }
 }
 
 async function readResponseBody(
@@ -589,7 +681,13 @@ export async function sendTestPing(
     timestamp: new Date().toISOString(),
   };
 
-  return queueDelivery(webhook, JSON.stringify(payload), payload);
+  return queueDelivery(
+    webhook,
+    creatorId,
+    JSON.stringify(payload),
+    payload,
+    false,
+  );
 }
 
 // ── CRUD (creator manages their own webhooks) ─────────────────────────────────
@@ -839,7 +937,10 @@ export async function setWebhookEnabled(
 ) {
   const { count } = await db.webhook.updateMany({
     where: { id: webhookId, creatorId },
-    data: { enabled },
+    data: {
+      enabled,
+      ...(enabled && { consecutiveFailures: 0 }),
+    },
   });
 
   if (count === 0) return null;
