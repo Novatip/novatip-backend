@@ -47,10 +47,23 @@ const releasedFindFirstMock =
     orderBy: { releasedAt: "desc" };
   }) => Promise<{ slug: string; previousOwnerId: string; releasedAt: Date } | null>>();
 const releasedUpsertMock = jest.fn<(args: unknown) => Promise<unknown>>();
+const transactionMock = jest.fn(
+  async (
+    callback: (tx: {
+      creator: { update: typeof updateMock };
+      releasedSlug: { upsert: typeof releasedUpsertMock };
+    }) => Promise<unknown>,
+  ) =>
+    callback({
+      creator: { update: updateMock },
+      releasedSlug: { upsert: releasedUpsertMock },
+    }),
+);
 
 jest.unstable_mockModule("../../db.js", () => ({
   db: {
     creator: { findUnique: findUniqueMock, update: updateMock },
+    $transaction: transactionMock,
     releasedSlug: {
       findUnique: releasedFindUniqueMock,
       findFirst: releasedFindFirstMock,
@@ -69,6 +82,7 @@ jest.unstable_mockModule("../../redis.js", () => ({
 }));
 
 const { renameSlug } = await import("../../modules/creator/creator.service.js");
+const { config } = await import("../../config.js");
 
 const CREATOR = "creator_alice";
 const OTHER_CREATOR = "creator_bob";
@@ -97,14 +111,23 @@ function uniqueConstraintError(
 beforeEach(() => {
   findUniqueMock.mockReset();
   updateMock.mockReset();
+  transactionMock.mockReset().mockImplementation(
+    async (
+      callback: (tx: {
+        creator: { update: typeof updateMock };
+        releasedSlug: { upsert: typeof releasedUpsertMock };
+      }) => Promise<unknown>,
+    ) =>
+      callback({
+        creator: { update: updateMock },
+        releasedSlug: { upsert: releasedUpsertMock },
+      }),
+  );
   cacheInvalidateMock.mockReset();
   releasedFindUniqueMock.mockReset().mockResolvedValue(null);
   releasedFindFirstMock.mockReset().mockResolvedValue(null);
   releasedUpsertMock.mockReset();
-  
-  // Reset config to default (cooldown disabled)
-  process.env["CREATOR_SLUG_RENAME_COOLDOWN_DAYS"] = "0";
-  jest.resetModules();
+  Reflect.set(config.creators, "slugRenameCooldownDays", 0);
 });
 
 describe("renameSlug validation", () => {
@@ -116,7 +139,11 @@ describe("renameSlug validation", () => {
   ])("rejects %s with a 400", async (_label, slug) => {
     await expect(
       renameSlug({ creatorId: CREATOR, slug }),
-    ).rejects.toMatchObject({ statusCode: 400 });
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      message:
+        "Slug must be 3–32 characters: lowercase letters, numbers, hyphens, underscores.",
+    });
 
     expect(findUniqueMock).not.toHaveBeenCalled();
     expect(updateMock).not.toHaveBeenCalled();
@@ -127,7 +154,10 @@ describe("renameSlug validation", () => {
     async (slug) => {
       await expect(
         renameSlug({ creatorId: CREATOR, slug }),
-      ).rejects.toMatchObject({ statusCode: 400 });
+      ).rejects.toMatchObject({
+        statusCode: 400,
+        message: `"${slug}" is a reserved slug and can't be claimed.`,
+      });
 
       expect(findUniqueMock).not.toHaveBeenCalled();
       expect(updateMock).not.toHaveBeenCalled();
@@ -219,8 +249,7 @@ describe("successful renameSlug", () => {
 
 describe("rename cooldown", () => {
   beforeEach(() => {
-    // Enable cooldown for these tests
-    process.env["CREATOR_SLUG_RENAME_COOLDOWN_DAYS"] = "30";
+    Reflect.set(config.creators, "slugRenameCooldownDays", 30);
   });
 
   test("allows first rename after claiming (no previous release)", async () => {
@@ -282,24 +311,22 @@ describe("rename cooldown", () => {
       releasedAt: tenDaysAgo,
     });
 
-    try {
-      await renameSlug({ creatorId: CREATOR, slug: "alicia" });
-      fail("Should have thrown");
-    } catch (error: unknown) {
-      expect(error).toMatchObject({
-        statusCode: 429,
-        code: "RENAME_COOLDOWN",
-        nextAllowedAt: expect.any(String),
-      });
-      
-      // Verify nextAllowedAt is a valid ISO date
-      const nextDate = new Date((error as { nextAllowedAt: string }).nextAllowedAt);
-      expect(nextDate.getTime()).toBeGreaterThan(Date.now());
-    }
+    const error = await renameSlug({ creatorId: CREATOR, slug: "alicia" }).catch(
+      (caught: unknown) => caught,
+    );
+    expect(error).toMatchObject({
+      statusCode: 429,
+      code: "RENAME_COOLDOWN",
+      nextAllowedAt: expect.any(String),
+    });
+
+    const nextAllowedAt = (error as { nextAllowedAt: string }).nextAllowedAt;
+    const nextDate = new Date(nextAllowedAt);
+    expect(nextDate.getTime()).toBeGreaterThan(Date.now());
   });
 
   test("cooldown disabled (0 days) allows unlimited renames", async () => {
-    process.env["CREATOR_SLUG_RENAME_COOLDOWN_DAYS"] = "0";
+    Reflect.set(config.creators, "slugRenameCooldownDays", 0);
     
     const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
     
@@ -328,13 +355,11 @@ describe("rename cooldown", () => {
       releasedAt: tenDaysAgo,
     });
 
-    try {
-      await renameSlug({ creatorId: CREATOR, slug: "alicia" });
-      fail("Should have thrown");
-    } catch (error: unknown) {
-      const message = (error as Error).message;
-      expect(message).toContain(expectedNextDate.toISOString().slice(0, 10));
-      expect(message).toMatch(/You may rename again on \d{4}-\d{2}-\d{2}/);
-    }
+    const error = await renameSlug({ creatorId: CREATOR, slug: "alicia" }).catch(
+      (caught: unknown) => caught,
+    );
+    const message = (error as Error).message;
+    expect(message).toContain(expectedNextDate.toISOString().slice(0, 10));
+    expect(message).toMatch(/You may rename again on \d{4}-\d{2}-\d{2}/);
   });
 });
