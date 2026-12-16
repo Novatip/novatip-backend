@@ -1,3 +1,8 @@
+// `npm test` must never reach the Postgres integration suite, even with
+// DATABASE_URL set in the shell. Only `npm run test:integration`, which passes
+// --testPathPattern=integration, collects that directory.
+const integrationRun = process.argv.some((arg) => arg.startsWith("--testPathPattern") && arg.includes("integration"));
+
 /**
  * jest.config.mjs
  *
@@ -20,7 +25,12 @@ const config = {
   // Jest's default testMatch claims every .ts file under __tests__, so shared
   // fixtures living there would be collected as suites and fail with "must
   // contain at least one test". Helpers are named *.helper.ts and skipped.
-  testPathIgnorePatterns: ["/node_modules/", "/dist/", "\\.helper\\.ts$"],
+  testPathIgnorePatterns: [
+    "/node_modules/",
+    "/dist/",
+    "\\.helper\\.ts$",
+    ...(integrationRun ? [] : ["/src/__tests__/integration/"]),
+  ],
   moduleNameMapper: {
     // Rewrite .js imports to their .ts source so ts-jest can resolve them
     "^(\\.{1,2}/.*)\\.js$": "$1",
