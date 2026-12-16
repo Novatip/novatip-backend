@@ -12,7 +12,7 @@ Email: Resend, QR: qrcode, Events: @novatip/sdk
 
 ## Local Development
 
-Prerequisites: Node.js >= 20, Docker + Docker Compose
+Prerequisites: Node.js >= 20, Docker + Docker Compose, git (npm install clones `@novatip/sdk` from a GitHub ref)
 
 1. Install: npm install
 2. Copy env: cp .env.example .env
