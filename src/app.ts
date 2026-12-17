@@ -42,7 +42,10 @@ startTipDigestScheduler();
 startPlaceholderCreatorPruner();
 
 // Age out unowned tips on a schedule
-startUnownedTipPruner();
+startUnownedTipPruner({
+  batchSize: config.indexer.unownedTipPruneBatchSize,
+  intervalMs: config.indexer.unownedTipPruneIntervalMinutes * 60_000,
+});
 
 // Graceful shutdown
 const SHUTDOWN_TIMEOUT_MS = 10_000;
