@@ -8,6 +8,7 @@
  */
 
 import { jest } from "@jest/globals";
+import { waitUntil } from "../helpers/wait-until.helper.js";
 
 process.env["DATABASE_URL"] ??= "postgresql://user:pass@localhost:5432/test";
 process.env["JWT_SECRET"] ??= "test-secret-at-least-32-chars-long-123456";
@@ -130,7 +131,7 @@ describe("indexer metrics wiring (#313)", () => {
 
     const loopPromise = startIndexer({ pollIntervalMs: 10_000, pollLimit: 200 });
 
-    await new Promise((r) => setTimeout(r, 50));
+    await waitUntil(() => updateCursorMock.mock.calls.length > 0);
     await stopIndexer();
     await loopPromise;
 
@@ -162,7 +163,7 @@ describe("indexer metrics wiring (#313)", () => {
 
     const loopPromise = startIndexer({ pollIntervalMs: 10_000, pollLimit: 200 });
 
-    await new Promise((r) => setTimeout(r, 50));
+    await waitUntil(() => persistTipMock.mock.calls.length >= 2);
     await stopIndexer();
     await loopPromise;
 

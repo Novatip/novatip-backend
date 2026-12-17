@@ -297,6 +297,18 @@ export const config = {
      * Defaults to 90 days; 0 disables pruning.
      */
     unownedTipRetentionDays: optionalInt("UNOWNED_TIP_RETENTION_DAYS", 90, 0),
+    /** Rows deleted per statement, so a large backlog never locks the table. */
+    unownedTipPruneBatchSize: optionalInt(
+      "UNOWNED_TIP_PRUNE_BATCH_SIZE",
+      500,
+      1,
+    ),
+    /** How often the unowned-tip pruner runs. */
+    unownedTipPruneIntervalMinutes: optionalInt(
+      "UNOWNED_TIP_PRUNE_INTERVAL_MINUTES",
+      60,
+      1,
+    ),
   },
 
   webhooks: {
