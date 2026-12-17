@@ -36,6 +36,26 @@ function optionalInt(key: string, fallback: number, min?: number): number {
   return parsed;
 }
 
+/**
+ * Same validation as {@link optionalInt}, but `null` when unset instead of a
+ * fallback — for a setting whose default behavior, when left unconfigured,
+ * is "don't pass this at all" rather than a fixed number.
+ */
+function optionalIntOrNull(key: string, min?: number): number | null {
+  const raw = process.env[key];
+  if (raw === undefined || raw.trim() === "") return null;
+
+  const value = raw.trim();
+  const parsed = Number(value);
+  if (!/^[+-]?\d+$/.test(value) || !Number.isSafeInteger(parsed)) {
+    throw new Error(`Env var ${key} must be an integer, got "${raw}"`);
+  }
+  if (min !== undefined && parsed < min) {
+    throw new Error(`Env var ${key} must be >= ${min}, got ${parsed}`);
+  }
+  return parsed;
+}
+
 const NODE_ENVS = ["development", "production", "test"] as const;
 type NodeEnv = (typeof NODE_ENVS)[number];
 
@@ -190,6 +210,18 @@ export const config = {
   nodeEnv,
 
   databaseUrl: require("DATABASE_URL"),
+  /**
+   * Prisma's connection pool size and the time a query may wait for a free
+   * connection. `null` (the default) means neither is passed to Prisma, so
+   * its own default — a pool size derived from CPU count, a 10s pool
+   * timeout — is unchanged from before this setting existed. Explicit here
+   * for the same reason redis.ts and the webhook settings below are: the
+   * database is the one dependency every request touches, so pool
+   * exhaustion deserves an operator-facing knob rather than an opaque
+   * "timed out fetching a connection" with nothing to turn.
+   */
+  dbConnectionLimit: optionalIntOrNull("DATABASE_CONNECTION_LIMIT", 1),
+  dbPoolTimeoutSeconds: optionalIntOrNull("DATABASE_POOL_TIMEOUT_SECONDS", 1),
   redisUrl: optional("REDIS_URL", "redis://localhost:6379"),
   redis: {
     url: optional("REDIS_URL", "redis://localhost:6379"),

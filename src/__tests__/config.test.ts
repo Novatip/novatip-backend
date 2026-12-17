@@ -470,3 +470,32 @@ describe("config.stellar on mainnet", () => {
   });
 });
 
+
+describe("config.dbConnectionLimit / dbPoolTimeoutSeconds", () => {
+  afterEach(() => {
+    delete process.env["DATABASE_CONNECTION_LIMIT"];
+    delete process.env["DATABASE_POOL_TIMEOUT_SECONDS"];
+  });
+
+  it("is null for both when unset", async () => {
+    const config = await loadConfig();
+    expect(config.dbConnectionLimit).toBeNull();
+    expect(config.dbPoolTimeoutSeconds).toBeNull();
+  });
+
+  it("reads a configured value", async () => {
+    process.env["DATABASE_CONNECTION_LIMIT"] = "25";
+    process.env["DATABASE_POOL_TIMEOUT_SECONDS"] = "30";
+    const config = await loadConfig();
+    expect(config.dbConnectionLimit).toBe(25);
+    expect(config.dbPoolTimeoutSeconds).toBe(30);
+  });
+
+  it("rejects a non-integer or a value below 1", async () => {
+    process.env["DATABASE_CONNECTION_LIMIT"] = "not-a-number";
+    await expect(loadConfig()).rejects.toThrow();
+
+    process.env["DATABASE_CONNECTION_LIMIT"] = "0";
+    await expect(loadConfig()).rejects.toThrow();
+  });
+});
