@@ -19,7 +19,7 @@ Prerequisites: Node.js >= 20, Docker + Docker Compose, git (npm install clones `
 3. Start infra: docker compose up -d postgres redis
 4. Migrate: npm run db:generate && npm run db:migrate
 5. Dev server: npm run dev (http://localhost:3001)
-6. Full stack: docker compose up -d
+6. Full stack: docker compose up -d. The api container reads the same `.env`, so edits there apply to the stack as they do to `npm run dev`; the exception is `DATABASE_URL` and `REDIS_URL`, which docker-compose.yml pins to the compose `postgres` and `redis` services.
 
 ### Run against a freshly deployed testnet contract
 
