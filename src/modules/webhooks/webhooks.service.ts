@@ -51,19 +51,29 @@ function boundPayload(payload: DeliveryPayload, limit: number): object {
   const json = JSON.stringify(payload);
   if (Buffer.byteLength(json, "utf8") <= limit) return payload as object;
 
+  // The diagnostic marker ({event, truncated: true}, tried last below) is
+  // smaller than any payload carrying real fields ever can be — the fixed
+  // overhead of jarId/from/amount/ledger/timestamp/txHash alone exceeds it.
+  // Checking it before the message/amountRaw trims below would make those
+  // trims unreachable dead code: the tiny diagnostic would always win first.
   const diagnostic = { event: payload.event, truncated: true };
-  if (Buffer.byteLength(JSON.stringify(diagnostic), "utf8") <= limit) {
-    return diagnostic;
-  }
 
   if (payload.event !== "tip.received") {
-    return {};
+    return Buffer.byteLength(JSON.stringify(diagnostic), "utf8") <= limit
+      ? diagnostic
+      : {};
   }
 
-  // Truncate message first — it is the largest variable field.
+  // Truncate message first — it is the largest variable field. The ellipsis
+  // is only appended when the slice actually cuts something: a short
+  // message that's merely accompanied by oversized fixed overhead must not
+  // be reported as truncated when it was not.
   const truncated: WebhookPayload = {
     ...payload,
-    message: payload.message.slice(0, 200) + "…",
+    message:
+      payload.message.length > 200
+        ? payload.message.slice(0, 200) + "…"
+        : payload.message,
   };
   const reduced = JSON.stringify(truncated);
   if (Buffer.byteLength(reduced, "utf8") <= limit) return truncated as object;
@@ -74,6 +84,11 @@ function boundPayload(payload: DeliveryPayload, limit: number): object {
     return stripped as object;
   }
 
+  // Even the stripped payload doesn't fit — fall back to the tiny
+  // diagnostic marker, and failing that, nothing at all.
+  if (Buffer.byteLength(JSON.stringify(diagnostic), "utf8") <= limit) {
+    return diagnostic;
+  }
   return {};
 }
 
