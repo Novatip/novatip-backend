@@ -8,6 +8,7 @@
  */
 
 import { jest } from "@jest/globals";
+import { waitUntil } from "../helpers/wait-until.helper.js";
 
 process.env["DATABASE_URL"] ??= "postgresql://user:pass@localhost:5432/test";
 process.env["JWT_SECRET"] ??= "test-secret-at-least-32-chars-long-123456";
@@ -100,7 +101,7 @@ describe("interruptible indexer sleep (#81)", () => {
     const loopPromise = startIndexer({ pollIntervalMs: 10_000, pollLimit: 200 });
 
     // Wait until the loop has executed one fetch and entered sleep
-    await new Promise((r) => setTimeout(r, 50));
+    await waitUntil(() => fetchTipEventsMock.mock.calls.length > 0);
     expect(fetchTipEventsMock).toHaveBeenCalled();
 
     const startTime = Date.now();
@@ -128,7 +129,7 @@ describe("interruptible indexer sleep (#81)", () => {
     const loopPromise = startIndexer({ pollIntervalMs: 5_000, pollLimit: 200 });
 
     // Wait for the poll to start
-    await new Promise((r) => setTimeout(r, 50));
+    await waitUntil(() => fetchTipEventsMock.mock.calls.length > 0);
     expect(fetchTipEventsMock).toHaveBeenCalledTimes(1);
     expect(pollFinished).toBe(false);
 
