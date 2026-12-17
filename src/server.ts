@@ -20,6 +20,7 @@ import { disconnectRedis, redis } from "./redis.js";
 import { authenticate } from "./modules/auth/authenticate.js";
 import { buildLoggerOptions } from "./utils/logger.js";
 import { recordHttpRequest } from "./modules/metrics/metrics.service.js";
+import { rateLimitErrorResponse } from "./utils/rate-limit.js";
 
 export interface BuildServerOptions {
   /**
@@ -70,6 +71,11 @@ export async function buildServer(
     timeWindow: config.rateLimits.global.window,
     redis,
     skipOnError: true,
+    errorResponseBuilder: (_request, _context) =>
+      rateLimitErrorResponse(
+        "RATE_LIMITED",
+        "Too many requests. Try again in a minute.",
+      ),
   });
 
   // ── Auth plugin ───────────────────────────────────────────────────────────
@@ -107,7 +113,9 @@ export async function buildServer(
     async (app) => {
       // Simple health check — kept for backward compatibility. Richer
       // liveness/readiness probes live under /health (see healthRoutes).
-      app.get("/health", async () => ({
+      // Exempt from the global rate limiter, like /health/live, since a 429
+      // has no documented meaning for a liveness probe.
+      app.get("/health", { config: { rateLimit: false } }, async () => ({
         status: "ok",
         ts: new Date().toISOString(),
       }));

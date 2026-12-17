@@ -11,6 +11,17 @@ export interface DedicatedRateLimitOptions {
   allowList?: (request: FastifyRequest) => boolean | Promise<boolean>;
 }
 
+/**
+ * A 429 that flows through the app's error handler, producing the documented
+ * envelope `{ error: { code, message } }` instead of @fastify/rate-limit's
+ * own default body. Passed as an `errorResponseBuilder` — @fastify/rate-limit
+ * sends whatever it returns via `reply.send`, and an Error instance there is
+ * what routes a response through `setErrorHandler`.
+ */
+export function rateLimitErrorResponse(code: string, message: string): Error {
+  return Object.assign(new Error(message), { statusCode: 429, code });
+}
+
 export async function registerDedicatedRateLimit(
   app: FastifyInstance,
   options: DedicatedRateLimitOptions,
@@ -24,9 +35,6 @@ export async function registerDedicatedRateLimit(
     nameSpace: options.nameSpace,
     ...(options.allowList && { allowList: options.allowList }),
     errorResponseBuilder: (_request, _context) =>
-      Object.assign(new Error(options.message), {
-        statusCode: 429,
-        code: options.code,
-      }),
+      rateLimitErrorResponse(options.code, options.message),
   });
 }
