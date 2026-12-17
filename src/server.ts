@@ -107,7 +107,9 @@ export async function buildServer(
     async (app) => {
       // Simple health check — kept for backward compatibility. Richer
       // liveness/readiness probes live under /health (see healthRoutes).
-      app.get("/health", async () => ({
+      // Exempt from the global rate limiter, like /health/live, since a 429
+      // has no documented meaning for a liveness probe.
+      app.get("/health", { config: { rateLimit: false } }, async () => ({
         status: "ok",
         ts: new Date().toISOString(),
       }));
