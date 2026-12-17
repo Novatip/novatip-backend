@@ -47,12 +47,18 @@ export const NotificationQuery = z.object({
  * a misbehaving client is a 400 naming the field, not a write of a value
  * Postgres would coerce. Same reasoning as EnabledBody in webhooks.routes.
  */
-const PreferencesBody = z.object({
-  preferences: z.object({
-    emailEnabled: z.boolean().optional(),
-    webhookEnabled: z.boolean().optional(),
-  }),
-});
+// .strict() at both levels: a misspelled or unknown key is a 400, not a
+// silently dropped field the caller believes was applied.
+const PreferencesBody = z
+  .object({
+    preferences: z
+      .object({
+        emailEnabled: z.boolean().optional(),
+        webhookEnabled: z.boolean().optional(),
+      })
+      .strict(),
+  })
+  .strict();
 
 const MarkReadBody = z.object({
   notificationIds: z.array(z.string()).optional(),
