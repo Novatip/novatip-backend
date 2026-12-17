@@ -20,6 +20,7 @@ import { disconnectRedis, redis } from "./redis.js";
 import { authenticate } from "./modules/auth/authenticate.js";
 import { buildLoggerOptions } from "./utils/logger.js";
 import { recordHttpRequest } from "./modules/metrics/metrics.service.js";
+import { rateLimitErrorResponse } from "./utils/rate-limit.js";
 
 export interface BuildServerOptions {
   /**
@@ -70,6 +71,11 @@ export async function buildServer(
     timeWindow: config.rateLimits.global.window,
     redis,
     skipOnError: true,
+    errorResponseBuilder: (_request, _context) =>
+      rateLimitErrorResponse(
+        "RATE_LIMITED",
+        "Too many requests. Try again in a minute.",
+      ),
   });
 
   // ── Auth plugin ───────────────────────────────────────────────────────────

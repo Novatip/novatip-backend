@@ -18,6 +18,7 @@ import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { config } from "../../config.js";
 import { httpsUrl } from "../../utils/validation.js";
+import { rateLimitErrorResponse } from "../../utils/rate-limit.js";
 import {
   createWebhook,
   listWebhooks,
@@ -209,7 +210,17 @@ export const webhookRoutes: FastifyPluginAsync = async (app) => {
       // chooses a URL and has the server fetch it on demand, so it should not
       // be usable as a traffic amplifier against a third party — a creator
       // verifying a receiver needs a handful of attempts, not a hundred.
-      config: { rateLimit: { max: PING_RATE_LIMIT, timeWindow: "1 minute" } },
+      config: {
+        rateLimit: {
+          max: PING_RATE_LIMIT,
+          timeWindow: "1 minute",
+          errorResponseBuilder: () =>
+            rateLimitErrorResponse(
+              "WEBHOOK_PING_RATE_LIMITED",
+              "Too many pings. Try again in a minute.",
+            ),
+        },
+      },
     },
     async (request, reply) => {
       const { user } = request;

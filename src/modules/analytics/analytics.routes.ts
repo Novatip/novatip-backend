@@ -20,6 +20,7 @@ import type {
 import { z } from "zod";
 import { config } from "../../config.js";
 import { db } from "../../db.js";
+import { rateLimitErrorResponse } from "../../utils/rate-limit.js";
 import {
   getTotals,
   getTimeSeries,
@@ -137,6 +138,11 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
       rateLimit: {
         max: config.rateLimits.csvExport,
         timeWindow: "1 minute",
+        errorResponseBuilder: (_request: FastifyRequest, _context: unknown) =>
+          rateLimitErrorResponse(
+            "CSV_EXPORT_RATE_LIMITED",
+            "Too many exports. Try again in a minute.",
+          ),
       },
     },
   };
