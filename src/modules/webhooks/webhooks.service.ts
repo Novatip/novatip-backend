@@ -427,6 +427,11 @@ async function deliver(
     if (timer !== undefined) clearTimeout(timer);
   }
 
+  // Captured here, before the database write below, so the histogram
+  // measures only the HTTP round-trip to the receiver — a slow Postgres
+  // write must never read as a slow receiver.
+  const httpDurationSeconds = (Date.now() - startTime) / 1000;
+
   // Record delivery attempt
   let attempt: DeliveryOutcome | undefined;
   try {
@@ -456,7 +461,7 @@ async function deliver(
     );
   }
 
-  recordWebhookDuration((Date.now() - startTime) / 1000);
+  recordWebhookDuration(httpDurationSeconds);
   recordWebhookDelivery(success ? "success" : "failure");
   const outcome =
     attempt === undefined
