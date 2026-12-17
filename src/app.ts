@@ -63,10 +63,6 @@ const shutdown = (): Promise<void> => {
 
   shuttingDown = (async () => {
     server.log.info("Shutting down...");
-    stopDeliveryPruner();
-    stopTipDigestScheduler();
-    stopPlaceholderCreatorPruner();
-    stopUnownedTipPruner();
 
     // Forces the process to exit even if the indexer's current iteration or
     // the server's close hooks hang — a stuck shutdown should not block the
@@ -77,10 +73,17 @@ const shutdown = (): Promise<void> => {
     }, SHUTDOWN_TIMEOUT_MS);
 
     try {
-      // Waits for the indexer's in-flight iteration — persist, webhooks,
-      // email — to finish before the server's onClose hook below disconnects
-      // Prisma and Redis out from underneath it.
-      await stopIndexer();
+      // Waits for the indexer's in-flight iteration, and each background
+      // pruner/scheduler's in-flight run — persist, webhooks, email, DB
+      // writes — to finish before the server's onClose hook below disconnects
+      // Prisma and Redis out from underneath them.
+      await Promise.all([
+        stopIndexer(),
+        stopDeliveryPruner(),
+        stopTipDigestScheduler(),
+        stopPlaceholderCreatorPruner(),
+        stopUnownedTipPruner(),
+      ]);
       await server.close();
       clearTimeout(timer);
       process.exit(0);

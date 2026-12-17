@@ -171,7 +171,7 @@ export function startPlaceholderCreatorPruner(): void {
   pruner.start();
 }
 
-/** Stop the periodic prune. Called from the server's shutdown path. */
-export function stopPlaceholderCreatorPruner(): void {
-  pruner.stop();
+/** Stop the periodic prune and wait for any in-flight run to finish. Called from the server's shutdown path. */
+export function stopPlaceholderCreatorPruner(): Promise<void> {
+  return pruner.stop();
 }

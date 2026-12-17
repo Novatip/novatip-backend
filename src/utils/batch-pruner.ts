@@ -60,7 +60,8 @@ export interface BatchPrunerOptions<TResult extends { truncated: boolean }> {
 
 export interface BatchPruner {
   start: () => void;
-  stop: () => void;
+  /** Stops scheduling further runs and returns a promise that resolves once any in-flight run finishes. */
+  stop: () => Promise<void>;
 }
 
 export function createBatchPruner<TResult extends { truncated: boolean }>(
@@ -82,10 +83,13 @@ export function createBatchPruner<TResult extends { truncated: boolean }>(
 
   let pruneTimer: NodeJS.Timeout | null = null;
   let pruneActive = false;
+  let inFlightRun: Promise<void> | null = null;
 
   function scheduleNext(delayMs: number): void {
     pruneTimer = setTimeout(() => {
-      void execute();
+      inFlightRun = execute().finally(() => {
+        inFlightRun = null;
+      });
     }, delayMs);
 
     // Housekeeping must never be the reason the process stays alive.
@@ -140,13 +144,15 @@ export function createBatchPruner<TResult extends { truncated: boolean }>(
     scheduleNext(firstRunDelayMs);
   }
 
-  function stop(): void {
+  function stop(): Promise<void> {
     pruneActive = false;
 
     if (pruneTimer !== null) {
       clearTimeout(pruneTimer);
       pruneTimer = null;
     }
+
+    return inFlightRun ?? Promise.resolve();
   }
 
   return { start, stop };
