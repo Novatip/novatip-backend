@@ -7,6 +7,21 @@ export interface WebhookDestination {
   family: number;
 }
 
+let allowPrivateHostsOverride: boolean | undefined;
+
+/**
+ * Override `config.webhooks.allowPrivateHosts` for a test that needs to cover
+ * both sides of the SSRF guard without mutating the readonly config
+ * singleton. Pass `undefined` to fall back to the configured value again.
+ */
+export function setAllowPrivateHostsOverride(value: boolean | undefined): void {
+  allowPrivateHostsOverride = value;
+}
+
+function privateHostsAllowed(): boolean {
+  return allowPrivateHostsOverride ?? config.webhooks.allowPrivateHosts;
+}
+
 function rejectUrl(message: string): never {
   throw Object.assign(new Error(message), {
     statusCode: 400,
@@ -154,7 +169,7 @@ function assertHostnameIsNotLocal(hostname: string): void {
 
 export function assertWebhookUrlForRegistration(rawUrl: string): void {
   const url = parseHttpsUrl(rawUrl);
-  if (config.webhooks.allowPrivateHosts) return;
+  if (privateHostsAllowed()) return;
   assertHostnameIsNotLocal(url.hostname);
 }
 
@@ -184,7 +199,7 @@ export async function assertWebhookDestinationAllowed(
     lookup(hostname, { all: true, verbatim: true }),
 ): Promise<WebhookDestination | undefined> {
   const url = parseHttpsUrl(rawUrl);
-  if (config.webhooks.allowPrivateHosts) return undefined;
+  if (privateHostsAllowed()) return undefined;
 
   const hostname = normalizedHostname(url.hostname);
   assertHostnameIsNotLocal(hostname);
