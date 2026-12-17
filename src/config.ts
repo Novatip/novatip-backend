@@ -478,6 +478,9 @@ export const config = {
      * Per-IP cap on creator email verification requests via PATCH /creators/me.
      */
     emailVerification: optionalInt("EMAIL_VERIFICATION_RATE_LIMIT", 5),
+
+    /** Per-creator cap on POST /webhooks/:id/ping. */
+    webhookPing: optionalInt("WEBHOOK_PING_RATE_LIMIT", 10),
   },
 
   appBaseUrl,

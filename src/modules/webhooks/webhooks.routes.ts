@@ -16,6 +16,7 @@
 
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
+import { config } from "../../config.js";
 import { httpsUrl } from "../../utils/validation.js";
 import {
   createWebhook,
@@ -108,11 +109,8 @@ export const WebhookQuery = z.object({
   offset: z.coerce.number().int().min(0).default(0),
 });
 
-/**
- * Per-route cap on POST /:id/ping, in requests per minute. Exported so the
- * rate-limit test asserts against the configured value rather than a copy.
- */
-export const PING_RATE_LIMIT = 10;
+/** Per-route cap on POST /:id/ping, in requests per minute. */
+const PING_RATE_LIMIT = config.rateLimits.webhookPing;
 
 export const webhookRoutes: FastifyPluginAsync = async (app) => {
   app.addHook("onRequest", app.authenticate);
