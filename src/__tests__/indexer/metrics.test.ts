@@ -86,6 +86,7 @@ const {
   tipsIndexedCounter,
   indexerCursorGauge,
   indexerLagGauge,
+  indexerLastPollGauge,
 } = await import("../../modules/metrics/metrics.service.js");
 
 function makeTipEvent(ledger: number, txHash: string) {
@@ -144,6 +145,9 @@ describe("indexer metrics wiring (#313)", () => {
 
     const lagMetric = await indexerLagGauge.get();
     expect(lagMetric.values[0]?.value).toBe(49);
+
+    const lastPollMetric = await indexerLastPollGauge.get();
+    expect(lastPollMetric.values[0]?.value).toBeGreaterThan(0);
   });
 
   test("novatip_tips_indexed_total increments only when a new tip is handled", async () => {

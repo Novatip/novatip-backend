@@ -30,6 +30,7 @@ const envKeys = [
   "HORIZON_URL",
   "NETWORK_PASSPHRASE",
   "USDC_CONTRACT_ID",
+  "CORS_ALLOWED_ORIGINS",
 ] as const;
 const originalEnv = Object.fromEntries(
   envKeys.map((key) => [key, process.env[key]]),
@@ -470,3 +471,27 @@ describe("config.stellar on mainnet", () => {
   });
 });
 
+
+describe("config.corsAllowedOrigins", () => {
+  afterEach(() => {
+    delete process.env["CORS_ALLOWED_ORIGINS"];
+  });
+
+  it.each([",", ",,", " , , "])(
+    "falls back to the default when every entry is blank (%p)",
+    async (value) => {
+      process.env["CORS_ALLOWED_ORIGINS"] = value;
+      const config = await loadConfig();
+      expect(config.corsAllowedOrigins).toEqual([config.appBaseUrl]);
+    },
+  );
+
+  it("still reads a real list, dropping blank entries", async () => {
+    process.env["CORS_ALLOWED_ORIGINS"] = "https://a.example, ,https://b.example,";
+    const config = await loadConfig();
+    expect(config.corsAllowedOrigins).toEqual([
+      "https://a.example",
+      "https://b.example",
+    ]);
+  });
+});

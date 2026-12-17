@@ -20,7 +20,10 @@ import type { TipEvent } from "@novatip/sdk";
 import { stroopsToUsdc } from "@novatip/sdk";
 import { logger } from "../../utils/logger.js";
 import { assertWebhookLimit, webhookLimit } from "./limit.js";
-import { notifyWebhookFailure } from "../notifications/webhook-failure.service.js";
+import {
+  loadRecentlyNotifiedWebhookIds,
+  notifyWebhookFailure,
+} from "../notifications/webhook-failure.service.js";
 import {
   recordWebhookDecryptError,
   recordWebhookDelivery,
@@ -255,6 +258,11 @@ export async function dispatchWebhooks(event: TipEvent): Promise<void> {
 
   const body = JSON.stringify(payload);
 
+  // Loaded once for the whole fan-out: every webhook below belongs to this
+  // same creator, so each failing one would otherwise re-run an identical
+  // findMany against the suppression window.
+  const recentlyNotified = await loadRecentlyNotifiedWebhookIds(creator.id);
+
   await Promise.all(
     creator.webhooks.map(async (webhook) => {
       let outcome: DeliveryOutcome | null;
@@ -276,11 +284,15 @@ export async function dispatchWebhooks(event: TipEvent): Promise<void> {
       if (outcome === null) return;
 
       if (!outcome.success) {
-        await notifyWebhookFailure(creator.id, {
-          webhookId: webhook.id,
-          url: webhook.url,
-          statusCode: outcome.statusCode,
-        });
+        await notifyWebhookFailure(
+          creator.id,
+          {
+            webhookId: webhook.id,
+            url: webhook.url,
+            statusCode: outcome.statusCode,
+          },
+          recentlyNotified,
+        );
       }
     }),
   );

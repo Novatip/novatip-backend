@@ -1,6 +1,6 @@
 # Prisma Migrations
 
-Each migration directory must use a unique 14-digit timestamp prefix (`<YYYYMMDDHHMMSS>_<description>`). CI enforces this via `npm run check:migration-timestamps`.
+Each migration directory must use a unique 14-digit timestamp prefix (`<YYYYMMDDHHMMSS>_<description>`). Run `npm run check:migration-timestamps` before pushing (see CONTRIBUTING.md's "Before you push").
 
 ## Renaming Already-Shipped Migration Directories
 
