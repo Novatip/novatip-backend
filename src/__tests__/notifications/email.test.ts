@@ -431,6 +431,37 @@ describe("sendTipNotification", () => {
     });
   });
 
+  it("uses singular wording for a single-tip digest", async () => {
+    mockDb.creator.findUnique.mockResolvedValue({
+      id: "creator_1",
+      slug: "alice",
+      displayName: "Alice",
+      email: "alice@example.com",
+      emailEnabled: true,
+      emailVerifiedAt: new Date(),
+    });
+    mockDb.notification.findMany.mockResolvedValue([
+      {
+        id: "notice_1",
+        creatorId: "creator_1",
+        createdAt: new Date("2026-10-20T11:10:00.000Z"),
+        payload: { amount: "50000000" },
+      },
+    ]);
+
+    const sent = await sendPendingTipDigests(
+      new Date("2026-10-20T12:05:00.000Z"),
+    );
+
+    expect(sent).toBe(1);
+    const payload = mockSend.mock.calls[0]?.[0];
+    if (!payload) throw new Error("mockSend payload is undefined");
+    expect(payload.subject).toContain("1 tip ");
+    expect(payload.subject).not.toContain("1 tips");
+    expect(payload.text).toContain("1 tip totaling");
+    expect(payload.text).not.toContain("1 tips");
+  });
+
   it("includes txHash in the stored tip notification payload", async () => {
     mockDb.creator.findUnique.mockResolvedValue({
       id: "creator_1",

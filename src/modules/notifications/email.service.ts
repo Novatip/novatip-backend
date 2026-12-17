@@ -275,17 +275,18 @@ export async function sendPendingTipDigests(
       const displayName = creator.displayName ?? creator.slug;
       const total = formatUsdc(totalAmount, 2);
       const count = rows.length;
+      const tipWord = count === 1 ? "tip" : "tips";
       const windowStartMs =
         Math.floor(first.createdAt.getTime() / HOUR_MS) * HOUR_MS;
       const windowStartAt = new Date(windowStartMs);
       const windowEndAt = new Date(windowStartMs + HOUR_MS);
       const windowStart = windowStartAt.toISOString();
       const windowEnd = windowEndAt.toISOString();
-      const subject = `💸 You received ${count} tips on Novatip!`;
+      const subject = `💸 You received ${count} ${tipWord} on Novatip!`;
       const text = [
         `Hey ${displayName}!`,
         "",
-        `You received ${count} tips totaling $${total} USDC on Novatip.`,
+        `You received ${count} ${tipWord} totaling $${total} USDC on Novatip.`,
         `Digest window: ${windowStart} – ${windowEnd}`,
         "",
         `View your dashboard: ${config.appBaseUrl}/dashboard`,
@@ -293,7 +294,7 @@ export async function sendPendingTipDigests(
       const html = `
         <h2>Hey ${escapeHtml(displayName)}!</h2>
         <p>
-          You received <strong>${count} tips totaling $${escapeHtml(total)} USDC</strong>
+          You received <strong>${count} ${tipWord} totaling $${escapeHtml(total)} USDC</strong>
           on Novatip.
         </p>
         <p>Digest window: ${windowStart} – ${windowEnd}</p>
