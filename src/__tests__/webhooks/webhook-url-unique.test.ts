@@ -97,6 +97,45 @@ describe("webhook URL uniqueness", () => {
     );
   });
 
+  it.each([
+    ["https://hooks.example.com\\hook", "https://hooks.example.com/hook"],
+    ["https:\\\\hooks.example.com\\hook", "https://hooks.example.com/hook"],
+    [
+      "https://hooks.example.com\\hook?key=one",
+      "https://hooks.example.com/hook?key=one",
+    ],
+  ])(
+    "treats backslashes as path separators, matching WHATWG URL authority parsing (%s)",
+    (withBackslash, withSlash) => {
+      expect(normalizeWebhookUrl(withBackslash)).toBe(
+        normalizeWebhookUrl(withSlash),
+      );
+    },
+  );
+
+  it("rejects a duplicate registered with backslashes instead of slashes", async () => {
+    await createWebhook(CREATOR, "https://hooks.example.com/hook", SECRET);
+
+    await expect(
+      createWebhook(CREATOR, "https://hooks.example.com\\hook", SECRET),
+    ).rejects.toMatchObject({ statusCode: 409, code: WEBHOOK_URL_EXISTS_CODE });
+  });
+
+  it.each([
+    "https://hooks.example.com/a",
+    "https://Hooks.Example.COM/a",
+    "https://[::1]/a",
+    "https://hooks.example.com:8443/a",
+  ])(
+    "derives the host from the URL authority, matching new URL().hostname (%s)",
+    (rawUrl) => {
+      const normalized = normalizeWebhookUrl(rawUrl);
+      expect(new URL(normalized).hostname).toBe(
+        new URL(rawUrl).hostname.toLowerCase(),
+      );
+    },
+  );
+
   it("allows distinct paths and query parameters for one creator", async () => {
     const first = await createWebhook(
       CREATOR,
@@ -132,6 +171,16 @@ describe("webhook URL uniqueness", () => {
 
     expect(first.url).toBe(second.url);
     expect(fake.webhooks.size).toBe(2);
+  });
+
+  it("registers a WHATWG-valid slash-less URL instead of crashing createWebhook", async () => {
+    const created = await createWebhook(
+      CREATOR,
+      "https:hooks.example.com",
+      SECRET,
+    );
+
+    expect(created.url).toBe("https://hooks.example.com/");
   });
 
   it("maps concurrent duplicate registrations to one success and one conflict", async () => {

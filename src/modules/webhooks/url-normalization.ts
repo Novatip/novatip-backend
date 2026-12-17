@@ -6,21 +6,17 @@
  * retained so URLs with meaningful differences remain distinct.
  */
 export function normalizeWebhookUrl(rawUrl: string): string {
-  const parts =
-    /^([^:/?#]+:\/\/)([^/?#]*@)?(\[[^\]]+\]|[^:/?#]+)(:[0-9]*)?([^?#]*)([?#].*)?$/.exec(
-      rawUrl,
-    );
+  let parsed: URL;
 
-  if (!parts) {
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
     throw new TypeError("Webhook URL must be a valid absolute URL.");
   }
 
-  return (
-    parts[1]!.toLowerCase() +
-    (parts[2] ?? "") +
-    parts[3]!.toLowerCase() +
-    (parts[4] === ":" ? "" : (parts[4] ?? "")) +
-    parts[5]!.replace(/\/+$/, "") +
-    (parts[6] ?? "")
-  );
+  if (parsed.pathname.length > 1) {
+    parsed.pathname = parsed.pathname.replace(/\/+$/, "") || "/";
+  }
+
+  return parsed.toString();
 }
