@@ -56,6 +56,9 @@ const rotateWebhookSecretMock = jest.fn(
   }),
 );
 const deleteWebhookMock = jest.fn(async () => true);
+const setWebhookEventsMock = jest.fn(
+  async (): Promise<typeof webhook | null> => webhook,
+);
 
 jest.unstable_mockModule("../../modules/webhooks/webhooks.service.js", () => ({
   createWebhook: createWebhookMock,
@@ -63,6 +66,7 @@ jest.unstable_mockModule("../../modules/webhooks/webhooks.service.js", () => ({
   listWebhookDeliveries: listWebhookDeliveriesMock,
   sendTestPing: sendTestPingMock,
   setWebhookEnabled: setWebhookEnabledMock,
+  setWebhookEvents: setWebhookEventsMock,
   rotateWebhookSecret: rotateWebhookSecretMock,
   deleteWebhook: deleteWebhookMock,
   generateWebhookSecret: () => SECRET,
@@ -73,6 +77,7 @@ jest.unstable_mockModule("../../modules/webhooks/webhooks.service.js", () => ({
   MAX_DELIVERY_PAGE_SIZE: 100,
   DEFAULT_WEBHOOK_PAGE_SIZE: 50,
   MAX_WEBHOOK_PAGE_SIZE: 100,
+  WEBHOOK_EVENT_TYPES: ["tip.received"],
 }));
 
 const { webhookRoutes } =
@@ -226,6 +231,7 @@ describe("POST /", () => {
       CREATOR,
       "https://example.com/hook",
       secret,
+      undefined,
     );
   });
 
@@ -267,7 +273,41 @@ describe("POST /", () => {
       CREATOR,
       "https://example.com/hook",
       SECRET,
+      undefined,
     );
+  });
+
+  it("passes an explicit events list through to createWebhook (#401)", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: "/",
+      headers: authHeaders(),
+      payload: { url: "https://example.com/hook", events: ["tip.received"] },
+    });
+
+    expect(res.statusCode).toBe(201);
+    expect(createWebhookMock).toHaveBeenCalledWith(
+      CREATOR,
+      "https://example.com/hook",
+      SECRET,
+      ["tip.received"],
+    );
+  });
+
+  it("returns 400 naming the field for an unknown event type on create", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: "/",
+      headers: authHeaders(),
+      payload: {
+        url: "https://example.com/hook",
+        events: ["not.a.real.event"],
+      },
+    });
+
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.fieldErrors.events).toBeDefined();
+    expect(createWebhookMock).not.toHaveBeenCalled();
   });
 });
 
@@ -327,6 +367,56 @@ describe("PATCH /:id", () => {
       WEBHOOK_ID,
       false,
     );
+  });
+
+  it("updates the subscribed event types when events is provided (#401)", async () => {
+    const res = await app.inject({
+      method: "PATCH",
+      url: `/${WEBHOOK_ID}`,
+      headers: authHeaders(),
+      payload: { enabled: true, events: ["tip.received"] },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(setWebhookEventsMock).toHaveBeenCalledWith(CREATOR, WEBHOOK_ID, [
+      "tip.received",
+    ]);
+  });
+
+  it("does not call setWebhookEvents when events is omitted", async () => {
+    await app.inject({
+      method: "PATCH",
+      url: `/${WEBHOOK_ID}`,
+      headers: authHeaders(),
+      payload: { enabled: true },
+    });
+
+    expect(setWebhookEventsMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 naming the field for an unknown event type", async () => {
+    const res = await app.inject({
+      method: "PATCH",
+      url: `/${WEBHOOK_ID}`,
+      headers: authHeaders(),
+      payload: { enabled: true, events: ["not.a.real.event"] },
+    });
+
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.fieldErrors.events).toBeDefined();
+    expect(setWebhookEnabledMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 naming the field for an empty events list", async () => {
+    const res = await app.inject({
+      method: "PATCH",
+      url: `/${WEBHOOK_ID}`,
+      headers: authHeaders(),
+      payload: { enabled: true, events: [] },
+    });
+
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.fieldErrors.events).toBeDefined();
   });
 });
 

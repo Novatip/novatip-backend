@@ -1267,6 +1267,14 @@ export const openApiSpecification = {
         properties: {
           url: { type: "string", format: "uri", pattern: "^https://" },
           secret: { type: "string", minLength: 16 },
+          events: {
+            type: "array",
+            items: { type: "string", enum: ["tip.received"] },
+            minItems: 1,
+            description:
+              "Event types to subscribe to. Defaults to " +
+              '["tip.received"] when omitted.',
+          },
         },
         required: ["url"],
       },
@@ -1276,7 +1284,16 @@ export const openApiSpecification = {
       },
       SetWebhookEnabledRequest: {
         type: "object",
-        properties: { enabled: { type: "boolean" } },
+        properties: {
+          enabled: { type: "boolean" },
+          events: {
+            type: "array",
+            items: { type: "string", enum: ["tip.received"] },
+            minItems: 1,
+            description:
+              "When present, replaces the webhook's subscribed event types.",
+          },
+        },
         required: ["enabled"],
       },
       Webhook: {
@@ -1285,10 +1302,17 @@ export const openApiSpecification = {
           id: { type: "string" },
           url: { type: "string", format: "uri" },
           enabled: { type: "boolean" },
+          events: {
+            type: "array",
+            items: { type: "string", enum: ["tip.received"] },
+            description:
+              "Event types this webhook receives. Defaults to " +
+              '["tip.received"].',
+          },
           createdAt: { type: "string", format: "date-time" },
           updatedAt: { type: "string", format: "date-time" },
         },
-        required: ["id", "url", "enabled", "createdAt", "updatedAt"],
+        required: ["id", "url", "enabled", "events", "createdAt", "updatedAt"],
       },
       CreatedWebhook: {
         allOf: [
@@ -1299,6 +1323,10 @@ export const openApiSpecification = {
               creatorId: { type: "string" },
               url: { type: "string", format: "uri" },
               enabled: { type: "boolean" },
+              events: {
+                type: "array",
+                items: { type: "string", enum: ["tip.received"] },
+              },
               secret: { type: "string" },
               createdAt: { type: "string", format: "date-time" },
               updatedAt: { type: "string", format: "date-time" },
@@ -1308,6 +1336,7 @@ export const openApiSpecification = {
               "creatorId",
               "url",
               "enabled",
+              "events",
               "secret",
               "createdAt",
               "updatedAt",

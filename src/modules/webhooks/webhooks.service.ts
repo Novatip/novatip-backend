@@ -231,7 +231,11 @@ export function enqueueWebhookDispatch(event: TipEvent): void {
 export async function dispatchWebhooks(event: TipEvent): Promise<void> {
   const creator = await db.creator.findUnique({
     where: { jarId: event.jarId },
-    include: { webhooks: { where: { enabled: true } } },
+    include: {
+      webhooks: {
+        where: { enabled: true, events: { has: "tip.received" } },
+      },
+    },
   });
 
   // The creator-level switch is checked before anything else is considered:
@@ -706,9 +710,19 @@ const webhookSelect = {
   id: true,
   url: true,
   enabled: true,
+  events: true,
   createdAt: true,
   updatedAt: true,
 } as const;
+
+/**
+ * Known webhook event-type literals a webhook may subscribe to. The route's
+ * zod schema validates against this same set, so a future second event type
+ * is added in exactly one place and every caller that should know about it
+ * does.
+ */
+export const WEBHOOK_EVENT_TYPES = ["tip.received"] as const;
+export type WebhookEventType = (typeof WEBHOOK_EVENT_TYPES)[number];
 
 /**
  * Entropy in a generated signing secret, in bytes. 24 bytes is 192 bits,
@@ -878,6 +892,7 @@ export async function createWebhook(
   creatorId: string,
   url: string,
   secret: string,
+  events: WebhookEventType[] = [...WEBHOOK_EVENT_TYPES],
 ) {
   assertSecretLength(secret);
   assertWebhookUrlForRegistration(url);
@@ -893,7 +908,7 @@ export async function createWebhook(
     // No cap configured — skip the extra round trip entirely.
     if (limit === null) {
       return await db.webhook.create({
-        data: { creatorId, url: normalizedUrl, secret: encryptedSecret },
+        data: { creatorId, url: normalizedUrl, secret: encryptedSecret, events },
         select: webhookSelect,
       });
     }
@@ -911,7 +926,7 @@ export async function createWebhook(
       const existing = await tx.webhook.count({ where: { creatorId } });
       assertWebhookLimit(existing, limit);
       return tx.webhook.create({
-        data: { creatorId, url: normalizedUrl, secret: encryptedSecret },
+        data: { creatorId, url: normalizedUrl, secret: encryptedSecret, events },
         select: webhookSelect,
       });
     });
@@ -979,6 +994,29 @@ export async function setWebhookEnabled(
       enabled,
       ...(enabled && { consecutiveFailures: 0 }),
     },
+  });
+
+  if (count === 0) return null;
+
+  return db.webhook.findUnique({
+    where: { id: webhookId },
+    select: webhookSelect,
+  });
+}
+
+/**
+ * Replace a webhook's subscribed event types, returning the updated row or
+ * null when the caller does not own a webhook with that id. Scoped by
+ * creatorId the same way `setWebhookEnabled` is.
+ */
+export async function setWebhookEvents(
+  creatorId: string,
+  webhookId: string,
+  events: WebhookEventType[],
+) {
+  const { count } = await db.webhook.updateMany({
+    where: { id: webhookId, creatorId },
+    data: { events },
   });
 
   if (count === 0) return null;

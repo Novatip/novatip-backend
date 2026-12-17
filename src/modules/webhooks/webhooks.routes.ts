@@ -6,7 +6,10 @@
  *                                  409 WEBHOOK_URL_EXISTS for a duplicate URL
  *                                  409 WEBHOOK_LIMIT_REACHED once the creator
  *                                  holds MAX_WEBHOOKS_PER_CREATOR webhooks
- * PATCH  /api/v1/webhooks/:id    — enable or disable a webhook (auth)
+ *                                  optional `events` opts into specific event
+ *                                  types; defaults to ["tip.received"]
+ * PATCH  /api/v1/webhooks/:id    — enable or disable a webhook, and/or
+ *                                  replace its subscribed `events` (auth)
  * DELETE /api/v1/webhooks/:id    — remove a webhook (auth)
  *
  * GET    /api/v1/webhooks/:id/deliveries — recent delivery attempts (auth)
@@ -23,6 +26,7 @@ import {
   listWebhookDeliveries,
   sendTestPing,
   setWebhookEnabled,
+  setWebhookEvents,
   rotateWebhookSecret,
   deleteWebhook,
   generateWebhookSecret,
@@ -32,6 +36,7 @@ import {
   MAX_DELIVERY_PAGE_SIZE,
   DEFAULT_WEBHOOK_PAGE_SIZE,
   MAX_WEBHOOK_PAGE_SIZE,
+  WEBHOOK_EVENT_TYPES,
 } from "./webhooks.service.js";
 
 /**
@@ -45,10 +50,22 @@ const webhookSecret = z
   .min(MIN_WEBHOOK_SECRET_LENGTH)
   .max(MAX_WEBHOOK_SECRET_LENGTH);
 
+/**
+ * The event types a webhook subscribes to. Validated against the same set
+ * dispatch filters on, so a typo'd event name is a 400 naming the field
+ * rather than a webhook that silently never fires. Omitted on create means
+ * "the current default" (tip.received); the service layer fills that in.
+ */
+const webhookEvents = z
+  .array(z.enum(WEBHOOK_EVENT_TYPES))
+  .min(1, "events must include at least one event type");
+
 const CreateBody = z.object({
   url: httpsUrl("Webhook URL"),
   /** Optional custom secret; auto-generated if omitted */
   secret: webhookSecret.optional(),
+  /** Optional event-type subscription list; defaults to ["tip.received"] */
+  events: webhookEvents.optional(),
 });
 
 const RotateBody = z.object({
@@ -64,6 +81,8 @@ const RotateBody = z.object({
 const EnabledBody = z
   .object({
     enabled: z.boolean(),
+    /** Optional: replaces the webhook's event-type subscription list. */
+    events: webhookEvents.optional(),
   })
   // Unknown keys (e.g. `url`) are a 400 naming the field, not silently
   // stripped — there is no route to edit a webhook's URL.
@@ -142,7 +161,12 @@ export const webhookRoutes: FastifyPluginAsync = async (app) => {
 
     const { user } = request;
     const secret = body.data.secret ?? generateWebhookSecret();
-    const webhook = await createWebhook(user.sub, body.data.url, secret);
+    const webhook = await createWebhook(
+      user.sub,
+      body.data.url,
+      secret,
+      body.data.events,
+    );
 
     // Return the secret once on creation — it won't be shown again
     return reply.status(201).send({ webhook: { ...webhook, secret } });
@@ -157,7 +181,7 @@ export const webhookRoutes: FastifyPluginAsync = async (app) => {
 
     const { user } = request;
     const { id } = request.params as { id: string };
-    const webhook = await setWebhookEnabled(user.sub, id, body.data.enabled);
+    let webhook = await setWebhookEnabled(user.sub, id, body.data.enabled);
 
     // Missing and not-yours are the same answer — see setWebhookEnabled.
     if (!webhook) {
@@ -167,6 +191,10 @@ export const webhookRoutes: FastifyPluginAsync = async (app) => {
           message: "Webhook not found",
         },
       });
+    }
+
+    if (body.data.events) {
+      webhook = await setWebhookEvents(user.sub, id, body.data.events);
     }
 
     return reply.send({ webhook });
