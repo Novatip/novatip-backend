@@ -38,6 +38,7 @@ them locally first:
 ```bash
 npx prisma generate
 npx prisma validate
+npm run check:migration-timestamps
 npx prisma migrate diff \
   --from-migrations prisma/migrations \
   --to-schema-datamodel prisma/schema.prisma \
@@ -47,6 +48,8 @@ npm run lint
 npm run check:env-docs
 npm run typecheck
 npm test
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/novatip_test \
+  npx prisma migrate deploy
 DATABASE_URL=postgresql://postgres:postgres@localhost:5432/novatip_test \
   npm run test:integration
 npm run build
@@ -62,7 +65,17 @@ one holding your dev data.
 The integration tests run against their own database, so CI overrides
 `DATABASE_URL` for that step only. Point it at any empty Postgres database you
 can create locally — the `postgres:postgres@localhost:5432/novatip_test` value
-above is the one CI uses. A non-empty diff means either a schema
+above is the one CI uses. That database starts with no tables, so
+`prisma migrate deploy` must run against it before `test:integration`, every
+time it's a fresh database — skip that step and the integration tests fail
+with "relation does not exist" rather than a real test failure.
+
+`check:migration-timestamps` rejects a migration directory without a unique,
+well-formed timestamp prefix — catching a hand-renamed or colliding
+migration folder before `migrate diff` or `migrate deploy` have to make sense
+of it.
+
+A non-empty diff means either a schema
 change has no migration, or a migration was hand-edited and no longer
 matches `schema.prisma` — fix it before pushing, since `prisma migrate
 deploy` would otherwise drift from the schema at deploy time. If you changed
