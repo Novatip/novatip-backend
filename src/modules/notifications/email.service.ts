@@ -12,10 +12,35 @@ import { db } from "../../db.js";
 import { config } from "../../config.js";
 import { logger } from "../../utils/logger.js";
 import { escapeHtml } from "../../utils/html.js";
+import { unsubscribeToken } from "./unsubscribe-token.js";
 
 const emailLogger = logger.child({ component: "notifications:email" });
 const HOUR_MS = 60 * 60 * 1000;
 const DIGEST_POLL_INTERVAL_MS = 60_000;
+
+/** The bare address from config.resend.from, which may be "Name <address>". */
+function fromAddress(): string {
+  const match = /^.*<([^<>]+)>$/.exec(config.resend.from.trim());
+  return (match ? match[1]! : config.resend.from).trim();
+}
+
+function unsubscribeUrl(creatorId: string): string {
+  const token = unsubscribeToken(creatorId);
+  return `${config.apiBaseUrl}/api/v1/notifications/unsubscribe?creator=${encodeURIComponent(creatorId)}&token=${token}`;
+}
+
+/**
+ * Tip notification and digest emails are recurring, automatically-triggered
+ * messages, so they carry a List-Unsubscribe header (and List-Unsubscribe-Post
+ * for one-click where the mail client supports it) per RFC 8058. The one-time
+ * verification email is not recurring and does not get one.
+ */
+function unsubscribeHeaders(creatorId: string): Record<string, string> {
+  return {
+    "List-Unsubscribe": `<mailto:${fromAddress()}?subject=unsubscribe>, <${unsubscribeUrl(creatorId)}>`,
+    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+  };
+}
 
 interface TipEmailCreator {
   id: string;
@@ -39,6 +64,7 @@ async function deliverEmail(
     subject,
     text,
     html,
+    headers: unsubscribeHeaders(creator.id),
   });
 
   if (error) {
@@ -69,6 +95,7 @@ function tipEmailContent(
   const htmlMessage = event.message
     ? `"${escapeHtml(event.message)}"`
     : "No message left.";
+  const unsubscribe = unsubscribeUrl(creator.id);
 
   return {
     subject: `💸 You received $${amount} USDC on Novatip!`,
@@ -80,6 +107,7 @@ function tipEmailContent(
       message,
       "",
       `View your dashboard: ${config.appBaseUrl}/dashboard`,
+      `Turn off tip notification emails: ${unsubscribe}`,
     ].join("\n"),
     html: `
       <h2>Hey ${escapeHtml(displayName)}!</h2>
@@ -89,6 +117,9 @@ function tipEmailContent(
       <p><em>${htmlMessage}</em></p>
       <p>
         <a href="${config.appBaseUrl}/dashboard">View your dashboard →</a>
+      </p>
+      <p style="font-size: 12px; color: #888;">
+        <a href="${escapeHtml(unsubscribe)}">Turn off tip notification emails</a>
       </p>
     `,
   };
@@ -282,6 +313,7 @@ export async function sendPendingTipDigests(
       const windowEndAt = new Date(windowStartMs + HOUR_MS);
       const windowStart = windowStartAt.toISOString();
       const windowEnd = windowEndAt.toISOString();
+      const unsubscribe = unsubscribeUrl(creator.id);
       const subject = `💸 You received ${count} ${tipWord} on Novatip!`;
       const text = [
         `Hey ${displayName}!`,
@@ -290,6 +322,7 @@ export async function sendPendingTipDigests(
         `Digest window: ${windowStart} – ${windowEnd}`,
         "",
         `View your dashboard: ${config.appBaseUrl}/dashboard`,
+        `Turn off tip notification emails: ${unsubscribe}`,
       ].join("\n");
       const html = `
         <h2>Hey ${escapeHtml(displayName)}!</h2>
@@ -300,6 +333,9 @@ export async function sendPendingTipDigests(
         <p>Digest window: ${windowStart} – ${windowEnd}</p>
         <p>
           <a href="${config.appBaseUrl}/dashboard">View your dashboard →</a>
+        </p>
+        <p style="font-size: 12px; color: #888;">
+          <a href="${escapeHtml(unsubscribe)}">Turn off tip notification emails</a>
         </p>
       `;
 

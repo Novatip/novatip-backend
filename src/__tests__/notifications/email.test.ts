@@ -24,6 +24,7 @@ type SendPayload = {
   subject: string;
   text?: string;
   html?: string;
+  headers?: Record<string, string>;
 };
 
 type CreatorRecord = {
@@ -140,6 +141,32 @@ describe("sendTipNotification", () => {
     expect(payload.text).not.toContain("<h2>");
     expect(payload.text).toContain("&");
     expect(payload.text).toContain("<3");
+  });
+
+  it("includes a List-Unsubscribe header and a visible opt-out link (#374)", async () => {
+    mockDb.creator.findUnique.mockResolvedValue({
+      id: "creator_1",
+      slug: "alice",
+      displayName: "Alice",
+      email: "alice@example.com",
+      emailEnabled: true,
+      emailVerifiedAt: new Date(),
+    });
+
+    await sendTipNotification(tipEvent);
+
+    const payload = mockSend.mock.calls[0]?.[0];
+    if (!payload) throw new Error("mockSend payload is undefined");
+
+    expect(payload.headers?.["List-Unsubscribe"]).toContain("mailto:");
+    expect(payload.headers?.["List-Unsubscribe"]).toContain(
+      "/notifications/unsubscribe?creator=creator_1&token=",
+    );
+    expect(payload.headers?.["List-Unsubscribe-Post"]).toBe(
+      "List-Unsubscribe=One-Click",
+    );
+    expect(payload.text).toContain("/notifications/unsubscribe?creator=creator_1&token=");
+    expect(payload.html).toContain("/notifications/unsubscribe?creator=creator_1&token=");
   });
 
   it("escapes tip messages and display names containing angle brackets and quotes in HTML", async () => {
@@ -417,6 +444,13 @@ describe("sendTipNotification", () => {
     if (!payload) throw new Error("mockSend payload is undefined");
     expect(payload.subject).toContain("2 tips");
     expect(payload.text).toContain("7.50 USDC");
+    expect(payload.headers?.["List-Unsubscribe"]).toContain(
+      "/notifications/unsubscribe?creator=creator_1&token=",
+    );
+    expect(payload.headers?.["List-Unsubscribe-Post"]).toBe(
+      "List-Unsubscribe=One-Click",
+    );
+    expect(payload.text).toContain("/notifications/unsubscribe?creator=creator_1&token=");
     expect(mockDb.notification.updateMany).toHaveBeenCalledWith({
       where: {
         creatorId: "creator_1",
