@@ -12,7 +12,7 @@ Email: Resend, QR: qrcode, Events: @novatip/sdk
 
 ## Local Development
 
-Prerequisites: Node.js >= 20, Docker + Docker Compose
+Prerequisites: Node.js >= 20, Docker + Docker Compose, git (npm install clones `@novatip/sdk` from a GitHub ref)
 
 1. Install: npm install
 2. Copy env: cp .env.example .env
@@ -1002,7 +1002,7 @@ npm run format - prettier --write
 npm run db:generate - regenerate Prisma client
 npm run db:migrate - apply migrations (dev)
 npm run db:migrate:deploy - apply migrations (production)
-npm run db:studio - open Prisma Studio
+npm run db:studio - open Prisma Studio. Caution: it opens unauthenticated read/write access to every table behind whatever DATABASE_URL is currently set; never run it against a production connection string
 npm run db:seed - seed the @demo creator (safe to re-run)
 npm run check:reserved-slugs - report existing creators holding a reserved slug
 npm run check:env-docs - check README.md and .env.example document every env var config.ts reads
