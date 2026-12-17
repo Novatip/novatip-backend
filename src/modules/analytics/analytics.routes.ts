@@ -138,6 +138,11 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
       rateLimit: {
         max: config.rateLimits.csvExport,
         timeWindow: "1 minute",
+        // Genuinely per-creator, not per-IP: the route's own onRequest
+        // auth hook (registered above, so it runs first) has already
+        // verified the JWT by the time this runs, so request.user.sub is
+        // the authenticated creator, never a caller-controlled value.
+        keyGenerator: (request: FastifyRequest) => request.user.sub,
         errorResponseBuilder: (_request: FastifyRequest, _context: unknown) =>
           rateLimitErrorResponse(
             "CSV_EXPORT_RATE_LIMITED",
