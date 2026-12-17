@@ -530,6 +530,7 @@ describe("sendEmailVerificationEmail", () => {
   const email = "creator@example.com";
   const confirmationUrl =
     "https://app.novatip.xyz/verify?token=eyJh...&source=email<>&test=\"quoted\"";
+  const requestingAccount = { slug: "alice", displayName: "Alice" };
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -537,7 +538,7 @@ describe("sendEmailVerificationEmail", () => {
   });
 
   it("sends a verification email with plain text and escaped HTML", async () => {
-    await sendEmailVerificationEmail(email, confirmationUrl);
+    await sendEmailVerificationEmail(email, confirmationUrl, requestingAccount);
 
     expect(mockSend).toHaveBeenCalledTimes(1);
     const payload = mockSend.mock.calls[0]?.[0];
@@ -557,13 +558,37 @@ describe("sendEmailVerificationEmail", () => {
     expect(payload?.html).toContain("Confirm email address");
   });
 
+  it("names the requesting account and includes 'if you didn't request this' language (#377)", async () => {
+    await sendEmailVerificationEmail(email, confirmationUrl, requestingAccount);
+
+    const payload = mockSend.mock.calls[0]?.[0];
+    expect(payload).toBeDefined();
+
+    expect(payload?.text).toContain("Alice");
+    expect(payload?.text).toContain("@alice");
+    expect(payload?.text.toLowerCase()).toContain("if you didn't request this");
+    expect(payload?.html).toContain("Alice");
+    expect(payload?.html).toContain("@alice");
+    expect(payload?.html?.toLowerCase()).toContain("if you didn't request this");
+  });
+
+  it("falls back to the account's slug when it has no display name", async () => {
+    await sendEmailVerificationEmail(email, confirmationUrl, {
+      slug: "bob",
+      displayName: null,
+    });
+
+    const payload = mockSend.mock.calls[0]?.[0];
+    expect(payload?.text).toContain("@bob");
+  });
+
   it("throws 503 EMAIL_DELIVERY_UNAVAILABLE when resend.apiKey is not configured", async () => {
     const originalApiKey = config.resend.apiKey;
     try {
       (config.resend as { apiKey?: string }).apiKey = "";
 
       await expect(
-        sendEmailVerificationEmail(email, confirmationUrl),
+        sendEmailVerificationEmail(email, confirmationUrl, requestingAccount),
       ).rejects.toMatchObject({
         message: "Email delivery is not configured.",
         statusCode: 503,
@@ -582,7 +607,7 @@ describe("sendEmailVerificationEmail", () => {
     });
 
     await expect(
-      sendEmailVerificationEmail(email, confirmationUrl),
+      sendEmailVerificationEmail(email, confirmationUrl, requestingAccount),
     ).rejects.toMatchObject({
       message: "Could not send the email verification message.",
       statusCode: 502,

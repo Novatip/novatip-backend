@@ -240,6 +240,7 @@ describe("PATCH /creators/me — trimming", () => {
       expect(sendEmailVerificationEmailMock).toHaveBeenCalledWith(
         "new@example.com",
         expect.stringContaining("/api/v1/creators/email/verify?token="),
+        { slug: "alice", displayName: "Alice" },
       );
       expect(res.json()).toMatchObject({
         creator: { email: "new@example.com", emailVerifiedAt: null },

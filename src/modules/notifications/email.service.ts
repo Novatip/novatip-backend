@@ -128,6 +128,7 @@ function tipEmailContent(
 export async function sendEmailVerificationEmail(
   email: string,
   confirmationUrl: string,
+  requestingAccount: { slug: string; displayName: string | null },
 ): Promise<void> {
   if (!config.resend.apiKey) {
     throw Object.assign(new Error("Email delivery is not configured."), {
@@ -136,14 +137,30 @@ export async function sendEmailVerificationEmail(
     });
   }
 
+  const accountName =
+    requestingAccount.displayName ?? `@${requestingAccount.slug}`;
+
   const { Resend } = await import("resend");
   const resend = new Resend(config.resend.apiKey);
   const { error } = await resend.emails.send({
     from: config.resend.from,
     to: [email],
     subject: "Confirm your Novatip notification email",
-    text: `Confirm your notification email by visiting: ${confirmationUrl}\n\nThis link expires in 24 hours.`,
-    html: `<p>Confirm your notification email by clicking the link below. This link expires in 24 hours.</p><p><a href="${escapeHtml(confirmationUrl)}">Confirm email address</a></p>`,
+    text: [
+      `The Novatip creator account "${accountName}" (@${requestingAccount.slug}) requested to use this address for tip notification emails.`,
+      "",
+      `Confirm your notification email by visiting: ${confirmationUrl}`,
+      "",
+      "This link expires in 24 hours.",
+      "",
+      "If you didn't request this, you can safely ignore this email — no account changes will be made.",
+    ].join("\n"),
+    html: [
+      `<p>The Novatip creator account "${escapeHtml(accountName)}" (@${escapeHtml(requestingAccount.slug)}) requested to use this address for tip notification emails.</p>`,
+      `<p>Confirm your notification email by clicking the link below. This link expires in 24 hours.</p>`,
+      `<p><a href="${escapeHtml(confirmationUrl)}">Confirm email address</a></p>`,
+      `<p style="font-size: 12px; color: #888;">If you didn't request this, you can safely ignore this email — no account changes will be made.</p>`,
+    ].join(""),
   });
 
   if (error) {
