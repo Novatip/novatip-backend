@@ -94,10 +94,13 @@ function optionalList(key: string, fallback: string[]): string[] {
   const raw = process.env[key];
   if (raw === undefined || raw.trim() === "") return fallback;
 
-  return raw
+  const entries = raw
     .split(",")
     .map((entry) => entry.trim())
     .filter((entry) => entry !== "");
+  // "," or ",," leaves nothing after filtering: use the default rather than
+  // an empty list that would match nothing.
+  return entries.length > 0 ? entries : fallback;
 }
 
 /**

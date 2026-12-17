@@ -78,7 +78,7 @@ export function updateIndexerLag(lag: number): void {
   indexerLagGauge.set(lag);
 }
 
-export function recordSuccessfulPoll(): void {
+export function setLastSuccessfulPollGauge(): void {
   indexerLastPollGauge.set(Date.now() / 1000);
 }
 

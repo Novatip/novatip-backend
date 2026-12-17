@@ -44,6 +44,7 @@ import {
   recordSuccessfulPoll,
 } from "./status.js";
 import {
+  setLastSuccessfulPollGauge,
   updateIndexerCursor,
   updateIndexerLag,
 } from "../modules/metrics/metrics.service.js";
@@ -239,6 +240,7 @@ async function runLoop(options?: IndexerOptions): Promise<void> {
       // Successful poll resets consecutive failure count
       consecutiveFailures = 0;
       recordSuccessfulPoll();
+      setLastSuccessfulPollGauge();
     } catch (err) {
       consecutiveFailures++;
       recordPollError(err);

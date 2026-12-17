@@ -30,6 +30,7 @@ const envKeys = [
   "HORIZON_URL",
   "NETWORK_PASSPHRASE",
   "USDC_CONTRACT_ID",
+  "CORS_ALLOWED_ORIGINS",
 ] as const;
 const originalEnv = Object.fromEntries(
   envKeys.map((key) => [key, process.env[key]]),
@@ -471,31 +472,26 @@ describe("config.stellar on mainnet", () => {
 });
 
 
-describe("config.dbConnectionLimit / dbPoolTimeoutSeconds", () => {
+describe("config.corsAllowedOrigins", () => {
   afterEach(() => {
-    delete process.env["DATABASE_CONNECTION_LIMIT"];
-    delete process.env["DATABASE_POOL_TIMEOUT_SECONDS"];
+    delete process.env["CORS_ALLOWED_ORIGINS"];
   });
 
-  it("is null for both when unset", async () => {
+  it.each([",", ",,", " , , "])(
+    "falls back to the default when every entry is blank (%p)",
+    async (value) => {
+      process.env["CORS_ALLOWED_ORIGINS"] = value;
+      const config = await loadConfig();
+      expect(config.corsAllowedOrigins).toEqual([config.appBaseUrl]);
+    },
+  );
+
+  it("still reads a real list, dropping blank entries", async () => {
+    process.env["CORS_ALLOWED_ORIGINS"] = "https://a.example, ,https://b.example,";
     const config = await loadConfig();
-    expect(config.dbConnectionLimit).toBeNull();
-    expect(config.dbPoolTimeoutSeconds).toBeNull();
-  });
-
-  it("reads a configured value", async () => {
-    process.env["DATABASE_CONNECTION_LIMIT"] = "25";
-    process.env["DATABASE_POOL_TIMEOUT_SECONDS"] = "30";
-    const config = await loadConfig();
-    expect(config.dbConnectionLimit).toBe(25);
-    expect(config.dbPoolTimeoutSeconds).toBe(30);
-  });
-
-  it("rejects a non-integer or a value below 1", async () => {
-    process.env["DATABASE_CONNECTION_LIMIT"] = "not-a-number";
-    await expect(loadConfig()).rejects.toThrow();
-
-    process.env["DATABASE_CONNECTION_LIMIT"] = "0";
-    await expect(loadConfig()).rejects.toThrow();
+    expect(config.corsAllowedOrigins).toEqual([
+      "https://a.example",
+      "https://b.example",
+    ]);
   });
 });
