@@ -53,8 +53,14 @@ const setTipMessageHiddenMock = jest.fn(
   }),
 );
 
+const PROFILE_CACHE_TTL = 60;
+const getCreatorBySlugMock = jest.fn(async (slug: string) => ({
+  id: CREATOR,
+  slug,
+}));
+
 jest.unstable_mockModule("../../modules/creator/creator.service.js", () => ({
-  getCreatorBySlug: jest.fn(),
+  getCreatorBySlug: getCreatorBySlugMock,
   claimSlug: claimSlugMock,
   renameSlug: renameSlugMock,
   updateProfile: jest.fn(),
@@ -63,6 +69,7 @@ jest.unstable_mockModule("../../modules/creator/creator.service.js", () => ({
   deleteCreator: deleteCreatorMock,
   isEmailVerificationInCooldown: jest.fn(async () => false),
   recordEmailVerificationCooldown: jest.fn(async () => undefined),
+  PROFILE_CACHE_TTL,
 }));
 
 jest.unstable_mockModule("../../modules/creator/messages.service.js", () => ({
@@ -284,5 +291,25 @@ describe("PATCH /tips/:tipId/message", () => {
       "tip_1",
       true,
     );
+  });
+});
+
+describe("GET /:slug", () => {
+  it("sets a public Cache-Control header matching the profile cache TTL (#400)", async () => {
+    const res = await app.inject({ method: "GET", url: "/alice" });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ creator: { id: CREATOR, slug: "alice" } });
+    expect(res.headers["cache-control"]).toBe(
+      `public, max-age=${PROFILE_CACHE_TTL}`,
+    );
+  });
+
+  it("does not mark a validation failure as cacheable", async () => {
+    const res = await app.inject({ method: "GET", url: "/A!" });
+
+    expect(res.statusCode).toBe(400);
+    expect(res.headers["cache-control"]).toBeUndefined();
+    expect(getCreatorBySlugMock).not.toHaveBeenCalled();
   });
 });

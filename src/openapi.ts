@@ -255,6 +255,10 @@ export const openApiSpecification = {
     "/creators/{slug}": {
       get: operation({
         summary: "Get a public creator profile",
+        description:
+          "Successful responses are publicly cacheable: they carry " +
+          "`Cache-Control: public, max-age=60`, matching the server-side " +
+          "profile cache.",
         success: json(
           "The public creator profile.",
           schema("PublicCreatorResponse"),
