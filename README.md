@@ -506,12 +506,19 @@ Webhook secrets are stored as AES-256-GCM ciphertext. Set
 the server encrypts existing plaintext webhook secrets during startup before
 accepting requests.
 
-To rotate `WEBHOOK_ENCRYPTION_KEY`:
-1. Generate a new 32-byte key: `openssl rand -hex 32`.
-2. Run the key-rotation script to re-encrypt existing stored secrets:
-   `OLD_WEBHOOK_ENCRYPTION_KEY=<old_hex> WEBHOOK_ENCRYPTION_KEY=<new_hex> npx tsx scripts/rotate-webhook-key.ts`
-   (or pass the keys as positional arguments: `npx tsx scripts/rotate-webhook-key.ts <old_hex> <new_hex>`).
-3. Update `WEBHOOK_ENCRYPTION_KEY` in your environment config and restart the service.
+To rotate `WEBHOOK_ENCRYPTION_KEY`, use environment variables only. The script
+rejects positional arguments because they can expose keys in process listings
+and shell history. Avoid typing literal keys into shell commands, including
+inline environment assignments.
+
+1. Generate a new 32-byte key with `openssl rand -hex 32` and store it securely.
+2. Use your secret manager to set `OLD_WEBHOOK_ENCRYPTION_KEY` to the current
+   key and `NEW_WEBHOOK_ENCRYPTION_KEY` to the new key in the script's environment.
+   If `NEW_WEBHOOK_ENCRYPTION_KEY` is unset, the script uses `WEBHOOK_ENCRYPTION_KEY`
+   as the new key.
+3. Run `npx tsx scripts/rotate-webhook-key.ts` to re-encrypt stored secrets.
+4. After rotation succeeds, set the service's `WEBHOOK_ENCRYPTION_KEY` to the
+   new key and restart the service.
 
 POST /webhooks is capped at MAX_WEBHOOKS_PER_CREATOR endpoints per creator
 (default 5). Registering beyond it returns 409 with error.code
