@@ -24,6 +24,7 @@ type SendPayload = {
   subject: string;
   text?: string;
   html?: string;
+  headers?: Record<string, string>;
 };
 
 type CreatorRecord = {
@@ -140,6 +141,32 @@ describe("sendTipNotification", () => {
     expect(payload.text).not.toContain("<h2>");
     expect(payload.text).toContain("&");
     expect(payload.text).toContain("<3");
+  });
+
+  it("includes a List-Unsubscribe header and a visible opt-out link (#374)", async () => {
+    mockDb.creator.findUnique.mockResolvedValue({
+      id: "creator_1",
+      slug: "alice",
+      displayName: "Alice",
+      email: "alice@example.com",
+      emailEnabled: true,
+      emailVerifiedAt: new Date(),
+    });
+
+    await sendTipNotification(tipEvent);
+
+    const payload = mockSend.mock.calls[0]?.[0];
+    if (!payload) throw new Error("mockSend payload is undefined");
+
+    expect(payload.headers?.["List-Unsubscribe"]).toContain("mailto:");
+    expect(payload.headers?.["List-Unsubscribe"]).toContain(
+      "/notifications/unsubscribe?creator=creator_1&token=",
+    );
+    expect(payload.headers?.["List-Unsubscribe-Post"]).toBe(
+      "List-Unsubscribe=One-Click",
+    );
+    expect(payload.text).toContain("/notifications/unsubscribe?creator=creator_1&token=");
+    expect(payload.html).toContain("/notifications/unsubscribe?creator=creator_1&token=");
   });
 
   it("escapes tip messages and display names containing angle brackets and quotes in HTML", async () => {
@@ -417,6 +444,13 @@ describe("sendTipNotification", () => {
     if (!payload) throw new Error("mockSend payload is undefined");
     expect(payload.subject).toContain("2 tips");
     expect(payload.text).toContain("7.50 USDC");
+    expect(payload.headers?.["List-Unsubscribe"]).toContain(
+      "/notifications/unsubscribe?creator=creator_1&token=",
+    );
+    expect(payload.headers?.["List-Unsubscribe-Post"]).toBe(
+      "List-Unsubscribe=One-Click",
+    );
+    expect(payload.text).toContain("/notifications/unsubscribe?creator=creator_1&token=");
     expect(mockDb.notification.updateMany).toHaveBeenCalledWith({
       where: {
         creatorId: "creator_1",
@@ -429,6 +463,37 @@ describe("sendTipNotification", () => {
       },
       data: { sentAt: new Date("2026-10-20T12:05:00.000Z") },
     });
+  });
+
+  it("uses singular wording for a single-tip digest", async () => {
+    mockDb.creator.findUnique.mockResolvedValue({
+      id: "creator_1",
+      slug: "alice",
+      displayName: "Alice",
+      email: "alice@example.com",
+      emailEnabled: true,
+      emailVerifiedAt: new Date(),
+    });
+    mockDb.notification.findMany.mockResolvedValue([
+      {
+        id: "notice_1",
+        creatorId: "creator_1",
+        createdAt: new Date("2026-10-20T11:10:00.000Z"),
+        payload: { amount: "50000000" },
+      },
+    ]);
+
+    const sent = await sendPendingTipDigests(
+      new Date("2026-10-20T12:05:00.000Z"),
+    );
+
+    expect(sent).toBe(1);
+    const payload = mockSend.mock.calls[0]?.[0];
+    if (!payload) throw new Error("mockSend payload is undefined");
+    expect(payload.subject).toContain("1 tip ");
+    expect(payload.subject).not.toContain("1 tips");
+    expect(payload.text).toContain("1 tip totaling");
+    expect(payload.text).not.toContain("1 tips");
   });
 
   it("includes txHash in the stored tip notification payload", async () => {
@@ -465,6 +530,7 @@ describe("sendEmailVerificationEmail", () => {
   const email = "creator@example.com";
   const confirmationUrl =
     "https://app.novatip.xyz/verify?token=eyJh...&source=email<>&test=\"quoted\"";
+  const requestingAccount = { slug: "alice", displayName: "Alice" };
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -472,7 +538,7 @@ describe("sendEmailVerificationEmail", () => {
   });
 
   it("sends a verification email with plain text and escaped HTML", async () => {
-    await sendEmailVerificationEmail(email, confirmationUrl);
+    await sendEmailVerificationEmail(email, confirmationUrl, requestingAccount);
 
     expect(mockSend).toHaveBeenCalledTimes(1);
     const payload = mockSend.mock.calls[0]?.[0];
@@ -492,13 +558,37 @@ describe("sendEmailVerificationEmail", () => {
     expect(payload?.html).toContain("Confirm email address");
   });
 
+  it("names the requesting account and includes 'if you didn't request this' language (#377)", async () => {
+    await sendEmailVerificationEmail(email, confirmationUrl, requestingAccount);
+
+    const payload = mockSend.mock.calls[0]?.[0];
+    expect(payload).toBeDefined();
+
+    expect(payload?.text).toContain("Alice");
+    expect(payload?.text).toContain("@alice");
+    expect(payload?.text.toLowerCase()).toContain("if you didn't request this");
+    expect(payload?.html).toContain("Alice");
+    expect(payload?.html).toContain("@alice");
+    expect(payload?.html?.toLowerCase()).toContain("if you didn't request this");
+  });
+
+  it("falls back to the account's slug when it has no display name", async () => {
+    await sendEmailVerificationEmail(email, confirmationUrl, {
+      slug: "bob",
+      displayName: null,
+    });
+
+    const payload = mockSend.mock.calls[0]?.[0];
+    expect(payload?.text).toContain("@bob");
+  });
+
   it("throws 503 EMAIL_DELIVERY_UNAVAILABLE when resend.apiKey is not configured", async () => {
     const originalApiKey = config.resend.apiKey;
     try {
       (config.resend as { apiKey?: string }).apiKey = "";
 
       await expect(
-        sendEmailVerificationEmail(email, confirmationUrl),
+        sendEmailVerificationEmail(email, confirmationUrl, requestingAccount),
       ).rejects.toMatchObject({
         message: "Email delivery is not configured.",
         statusCode: 503,
@@ -517,7 +607,7 @@ describe("sendEmailVerificationEmail", () => {
     });
 
     await expect(
-      sendEmailVerificationEmail(email, confirmationUrl),
+      sendEmailVerificationEmail(email, confirmationUrl, requestingAccount),
     ).rejects.toMatchObject({
       message: "Could not send the email verification message.",
       statusCode: 502,

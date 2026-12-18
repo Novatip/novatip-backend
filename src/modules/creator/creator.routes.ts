@@ -191,6 +191,7 @@ export const creatorRoutes: FastifyPluginAsync = async (app) => {
             await sendEmailVerificationEmail(
               body.data.email,
               confirmationUrl.toString(),
+              { slug: creator.slug, displayName: creator.displayName },
             );
           }
         }
@@ -229,6 +230,34 @@ export const creatorRoutes: FastifyPluginAsync = async (app) => {
         error: {
           code: "INVALID_EMAIL_VERIFICATION_TOKEN",
           message: "The email verification link is invalid or has expired.",
+        },
+      });
+    }
+
+    /**
+     * Creator.email has no DB-level unique constraint — any number of
+     * accounts may *claim* the same unverified address, and a hard constraint
+     * would need a decision about pre-existing duplicates that's outside this
+     * change's scope. What this confirmation step does guarantee is that an
+     * address can be *verified* on only one creator at a time, which is the
+     * actual risk #377 describes: without this check, a second account could
+     * also get this same address verified, and nothing would tell either
+     * party the address is shared.
+     */
+    const verifiedElsewhere = await db.creator.findFirst({
+      where: {
+        email: claims.email,
+        emailVerifiedAt: { not: null },
+        id: { not: claims.sub },
+      },
+      select: { id: true },
+    });
+    if (verifiedElsewhere) {
+      return reply.status(409).send({
+        error: {
+          code: "EMAIL_ALREADY_VERIFIED_ELSEWHERE",
+          message:
+            "This email address is already verified on a different Novatip account.",
         },
       });
     }

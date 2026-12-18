@@ -207,6 +207,25 @@ if (!isStellarNetwork(stellarNetwork)) {
   );
 }
 
+/**
+ * A bare address ("tips@novatip.xyz") or a display name wrapping one
+ * ("Novatip <tips@novatip.xyz>") — both are valid Resend "from" values.
+ */
+const EMAIL_PATTERN = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+
+function validateEmailFrom(value: string): void {
+  const match = /^.*<([^<>]+)>$/.exec(value.trim());
+  const address = match ? match[1]!.trim() : value.trim();
+  if (!EMAIL_PATTERN.test(address)) {
+    throw new Error(
+      `Env var EMAIL_FROM must be a plausible email address (optionally "Display Name <address>"), got "${value}"`,
+    );
+  }
+}
+
+const emailFrom = optional("EMAIL_FROM", "tips@novatip.xyz");
+validateEmailFrom(emailFrom);
+
 export const config = {
   port: optionalInt("PORT", 3001),
   host: optional("HOST", "0.0.0.0"),
@@ -406,7 +425,7 @@ export const config = {
 
   resend: {
     apiKey: optional("RESEND_API_KEY", ""),
-    from: optional("EMAIL_FROM", "tips@novatip.xyz"),
+    from: emailFrom,
   },
 
   creators: {

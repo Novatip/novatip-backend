@@ -135,6 +135,8 @@ export async function buildServer(
         await import("./modules/webhooks/webhooks.routes.js");
       const { notificationRoutes } =
         await import("./modules/notifications/notifications.routes.js");
+      const { unsubscribeRoutes } =
+        await import("./modules/notifications/unsubscribe.routes.js");
       const { publicRoutes } =
         await import("./modules/public/public.routes.js");
       const { openApiRoutes } =
@@ -148,6 +150,7 @@ export async function buildServer(
       await app.register(analyticsRoutes, { prefix: "/analytics" });
       await app.register(webhookRoutes, { prefix: "/webhooks" });
       await app.register(notificationRoutes, { prefix: "/notifications" });
+      await app.register(unsubscribeRoutes, { prefix: "/notifications" });
       await app.register(publicRoutes, { prefix: "/public" });
       await app.register(openApiRoutes);
     },
