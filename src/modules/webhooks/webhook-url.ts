@@ -90,10 +90,13 @@ function isUnsafeIpv4(address: string): boolean {
     (a === 169 && b === 254) ||
     (a === 172 && b! >= 16 && b! <= 31) ||
     (a === 192 &&
-      (b === 0 ||
-        b === 168 ||
+      (b === 168 ||
         (b === 88 && c === 99) ||
-        (b === 0 && c === 2))) ||
+        // Only these two /24s within 192.0.0.0/16 are actually reserved
+        // (IANA special-purpose registry): 192.0.0.0/24 (IETF Protocol
+        // Assignments) and 192.0.2.0/24 (TEST-NET-1). The rest of 192.0.x.x
+        // is ordinary, publicly-routable unicast space.
+        (b === 0 && (c === 0 || c === 2)))) ||
     (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) ||
     (a === 203 && b === 0 && c === 113) ||
     a >= 224

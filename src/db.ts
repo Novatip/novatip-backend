@@ -15,6 +15,30 @@ import { config } from "./config.js";
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
+/**
+ * Applies the pool-size/pool-timeout knobs via Prisma's documented
+ * `connection_limit` / `pool_timeout` query-string parameters
+ * (https://www.prisma.io/docs/orm/overview/databases/postgresql#connection-pool).
+ * Neither config value is set unless its env var is, so with both unset the
+ * URL — and Prisma's own default pool behavior — is untouched. An existing
+ * query string (sslmode, schema, …) is kept either way, and an existing
+ * connection_limit or pool_timeout already in the URL wins over the config
+ * value.
+ */
+export function withPoolSettings(databaseUrl: string): string {
+  if (config.dbConnectionLimit === null && config.dbPoolTimeoutSeconds === null) {
+    return databaseUrl;
+  }
+  const url = new URL(databaseUrl);
+  if (config.dbConnectionLimit !== null && !url.searchParams.has("connection_limit")) {
+    url.searchParams.set("connection_limit", String(config.dbConnectionLimit));
+  }
+  if (config.dbPoolTimeoutSeconds !== null && !url.searchParams.has("pool_timeout")) {
+    url.searchParams.set("pool_timeout", String(config.dbPoolTimeoutSeconds));
+  }
+  return url.toString();
+}
+
 export const db: PrismaClient =
   globalForPrisma.prisma ??
   new PrismaClient({
@@ -23,7 +47,7 @@ export const db: PrismaClient =
         ? ["query", "warn", "error"]
         : ["warn", "error"],
     datasources: {
-      db: { url: config.databaseUrl },
+      db: { url: withPoolSettings(config.databaseUrl) },
     },
   });
 

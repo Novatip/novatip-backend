@@ -41,8 +41,9 @@ jest.unstable_mockModule("../../modules/webhooks/webhooks.service.js", () => ({
   MAX_WEBHOOK_PAGE_SIZE: 100,
 }));
 
-const { webhookRoutes, PING_RATE_LIMIT } =
-  await import("../../modules/webhooks/webhooks.routes.js");
+const { webhookRoutes } = await import("../../modules/webhooks/webhooks.routes.js");
+const { config } = await import("../../config.js");
+const PING_RATE_LIMIT = config.rateLimits.webhookPing;
 
 describe("POST /webhooks/:id/ping rate limit", () => {
   let app: FastifyInstance;

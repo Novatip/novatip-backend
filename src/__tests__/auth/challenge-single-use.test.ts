@@ -10,7 +10,7 @@
 
 import { jest } from "@jest/globals";
 import { Keypair } from "@stellar/stellar-sdk";
-import { buildChallengeMessage } from "./auth-test.helper.js";
+import { buildChallengeMessage } from "../helpers/auth-challenge.helper.js";
 
 process.env["DATABASE_URL"] ??= "postgresql://user:pass@localhost:5432/test";
 process.env["JWT_SECRET"] ??= "test-secret-not-used-for-signing";

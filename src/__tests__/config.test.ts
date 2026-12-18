@@ -30,6 +30,7 @@ const envKeys = [
   "HORIZON_URL",
   "NETWORK_PASSPHRASE",
   "USDC_CONTRACT_ID",
+  "CORS_ALLOWED_ORIGINS",
 ] as const;
 const originalEnv = Object.fromEntries(
   envKeys.map((key) => [key, process.env[key]]),
@@ -75,6 +76,7 @@ beforeEach(() => {
   delete process.env["HORIZON_URL"];
   delete process.env["NETWORK_PASSPHRASE"];
   delete process.env["USDC_CONTRACT_ID"];
+  delete process.env["EMAIL_FROM"];
 });
 
 afterEach(() => {
@@ -142,6 +144,38 @@ describe("config", () => {
     await expect(loadConfig()).resolves.toMatchObject({
       notifications: { emailMaxPerCreatorPerHour: 0 },
     });
+  });
+});
+
+describe("config.resend", () => {
+  it("defaults EMAIL_FROM to tips@novatip.xyz", async () => {
+    await expect(loadConfig()).resolves.toMatchObject({
+      resend: { from: "tips@novatip.xyz" },
+    });
+  });
+
+  it("accepts a bare email address", async () => {
+    process.env["EMAIL_FROM"] = "hello@example.com";
+
+    await expect(loadConfig()).resolves.toMatchObject({
+      resend: { from: "hello@example.com" },
+    });
+  });
+
+  it("accepts a display name wrapping an email address", async () => {
+    process.env["EMAIL_FROM"] = "Novatip <hello@example.com>";
+
+    await expect(loadConfig()).resolves.toMatchObject({
+      resend: { from: "Novatip <hello@example.com>" },
+    });
+  });
+
+  it("throws when EMAIL_FROM is not a plausible email address", async () => {
+    process.env["EMAIL_FROM"] = "not-an-email";
+
+    await expect(loadConfig()).rejects.toThrow(
+      "Env var EMAIL_FROM must be a plausible email address",
+    );
   });
 });
 
@@ -470,3 +504,27 @@ describe("config.stellar on mainnet", () => {
   });
 });
 
+
+describe("config.corsAllowedOrigins", () => {
+  afterEach(() => {
+    delete process.env["CORS_ALLOWED_ORIGINS"];
+  });
+
+  it.each([",", ",,", " , , "])(
+    "falls back to the default when every entry is blank (%p)",
+    async (value) => {
+      process.env["CORS_ALLOWED_ORIGINS"] = value;
+      const config = await loadConfig();
+      expect(config.corsAllowedOrigins).toEqual([config.appBaseUrl]);
+    },
+  );
+
+  it("still reads a real list, dropping blank entries", async () => {
+    process.env["CORS_ALLOWED_ORIGINS"] = "https://a.example, ,https://b.example,";
+    const config = await loadConfig();
+    expect(config.corsAllowedOrigins).toEqual([
+      "https://a.example",
+      "https://b.example",
+    ]);
+  });
+});

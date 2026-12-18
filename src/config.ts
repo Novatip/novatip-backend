@@ -36,6 +36,26 @@ function optionalInt(key: string, fallback: number, min?: number): number {
   return parsed;
 }
 
+/**
+ * Same validation as {@link optionalInt}, but `null` when unset instead of a
+ * fallback — for a setting whose default behavior, when left unconfigured,
+ * is "don't pass this at all" rather than a fixed number.
+ */
+function optionalIntOrNull(key: string, min?: number): number | null {
+  const raw = process.env[key];
+  if (raw === undefined || raw.trim() === "") return null;
+
+  const value = raw.trim();
+  const parsed = Number(value);
+  if (!/^[+-]?\d+$/.test(value) || !Number.isSafeInteger(parsed)) {
+    throw new Error(`Env var ${key} must be an integer, got "${raw}"`);
+  }
+  if (min !== undefined && parsed < min) {
+    throw new Error(`Env var ${key} must be >= ${min}, got ${parsed}`);
+  }
+  return parsed;
+}
+
 const NODE_ENVS = ["development", "production", "test"] as const;
 type NodeEnv = (typeof NODE_ENVS)[number];
 
@@ -74,10 +94,13 @@ function optionalList(key: string, fallback: string[]): string[] {
   const raw = process.env[key];
   if (raw === undefined || raw.trim() === "") return fallback;
 
-  return raw
+  const entries = raw
     .split(",")
     .map((entry) => entry.trim())
     .filter((entry) => entry !== "");
+  // "," or ",," leaves nothing after filtering: use the default rather than
+  // an empty list that would match nothing.
+  return entries.length > 0 ? entries : fallback;
 }
 
 /**
@@ -184,12 +207,43 @@ if (!isStellarNetwork(stellarNetwork)) {
   );
 }
 
+/**
+ * A bare address ("tips@novatip.xyz") or a display name wrapping one
+ * ("Novatip <tips@novatip.xyz>") — both are valid Resend "from" values.
+ */
+const EMAIL_PATTERN = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+
+function validateEmailFrom(value: string): void {
+  const match = /^.*<([^<>]+)>$/.exec(value.trim());
+  const address = match ? match[1]!.trim() : value.trim();
+  if (!EMAIL_PATTERN.test(address)) {
+    throw new Error(
+      `Env var EMAIL_FROM must be a plausible email address (optionally "Display Name <address>"), got "${value}"`,
+    );
+  }
+}
+
+const emailFrom = optional("EMAIL_FROM", "tips@novatip.xyz");
+validateEmailFrom(emailFrom);
+
 export const config = {
   port: optionalInt("PORT", 3001),
   host: optional("HOST", "0.0.0.0"),
   nodeEnv,
 
   databaseUrl: require("DATABASE_URL"),
+  /**
+   * Prisma's connection pool size and the time a query may wait for a free
+   * connection. `null` (the default) means neither is passed to Prisma, so
+   * its own default — a pool size derived from CPU count, a 10s pool
+   * timeout — is unchanged from before this setting existed. Explicit here
+   * for the same reason redis.ts and the webhook settings below are: the
+   * database is the one dependency every request touches, so pool
+   * exhaustion deserves an operator-facing knob rather than an opaque
+   * "timed out fetching a connection" with nothing to turn.
+   */
+  dbConnectionLimit: optionalIntOrNull("DATABASE_CONNECTION_LIMIT", 1),
+  dbPoolTimeoutSeconds: optionalIntOrNull("DATABASE_POOL_TIMEOUT_SECONDS", 1),
   redisUrl: optional("REDIS_URL", "redis://localhost:6379"),
   redis: {
     url: optional("REDIS_URL", "redis://localhost:6379"),
@@ -262,6 +316,18 @@ export const config = {
      * Defaults to 90 days; 0 disables pruning.
      */
     unownedTipRetentionDays: optionalInt("UNOWNED_TIP_RETENTION_DAYS", 90, 0),
+    /** Rows deleted per statement, so a large backlog never locks the table. */
+    unownedTipPruneBatchSize: optionalInt(
+      "UNOWNED_TIP_PRUNE_BATCH_SIZE",
+      500,
+      1,
+    ),
+    /** How often the unowned-tip pruner runs. */
+    unownedTipPruneIntervalMinutes: optionalInt(
+      "UNOWNED_TIP_PRUNE_INTERVAL_MINUTES",
+      60,
+      1,
+    ),
   },
 
   webhooks: {
@@ -359,7 +425,7 @@ export const config = {
 
   resend: {
     apiKey: optional("RESEND_API_KEY", ""),
-    from: optional("EMAIL_FROM", "tips@novatip.xyz"),
+    from: emailFrom,
   },
 
   creators: {
@@ -478,6 +544,9 @@ export const config = {
      * Per-IP cap on creator email verification requests via PATCH /creators/me.
      */
     emailVerification: optionalInt("EMAIL_VERIFICATION_RATE_LIMIT", 5),
+
+    /** Per-creator cap on POST /webhooks/:id/ping. */
+    webhookPing: optionalInt("WEBHOOK_PING_RATE_LIMIT", 10),
   },
 
   appBaseUrl,

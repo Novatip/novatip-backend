@@ -97,6 +97,37 @@ describe("webhook URL uniqueness", () => {
     );
   });
 
+  it("agrees with new URL() on the host for a backslash in the authority (#483)", () => {
+    // The real WHATWG parser (the SSRF guard's own parser) treats a
+    // backslash as a path separator for a special scheme, so the host here
+    // is good.com, not evil.com — the old regex-based normalizer mis-parsed
+    // "good.com\@evil.com" as userinfo "good.com\" plus host "evil.com".
+    const rawUrl = "https://good.com\\@evil.com/x";
+    expect(new URL(rawUrl).host).toBe("good.com");
+    expect(normalizeWebhookUrl(rawUrl)).toContain("good.com");
+    expect(normalizeWebhookUrl(rawUrl)).not.toContain("evil.com");
+  });
+
+  it("does not crash on a URL with no // after the scheme (#483)", () => {
+    // Valid per new URL() (and therefore accepted by the SSRF guard); the
+    // old regex required a literal "://" and would always throw here.
+    expect(() => normalizeWebhookUrl("https:hooks.example.com")).not.toThrow();
+    expect(normalizeWebhookUrl("https:hooks.example.com")).toBe(
+      new URL("https:hooks.example.com").toString(),
+    );
+  });
+
+  it("canonicalizes an IPv6 host literal to the same compressed form new URL().host produces (#483)", () => {
+    const expanded = normalizeWebhookUrl(
+      "https://[2001:0db8:0000:0000:0000:0000:0000:0001]/x",
+    );
+    const compressed = normalizeWebhookUrl("https://[2001:db8::1]/x");
+    expect(expanded).toBe(compressed);
+    expect(expanded).toContain(
+      new URL("https://[2001:db8::1]/x").host,
+    );
+  });
+
   it("allows distinct paths and query parameters for one creator", async () => {
     const first = await createWebhook(
       CREATOR,
@@ -132,6 +163,16 @@ describe("webhook URL uniqueness", () => {
 
     expect(first.url).toBe(second.url);
     expect(fake.webhooks.size).toBe(2);
+  });
+
+  it("registers a WHATWG-valid slash-less URL instead of crashing createWebhook", async () => {
+    const created = await createWebhook(
+      CREATOR,
+      "https:hooks.example.com",
+      SECRET,
+    );
+
+    expect(created.url).toBe("https://hooks.example.com/");
   });
 
   it("maps concurrent duplicate registrations to one success and one conflict", async () => {

@@ -51,8 +51,14 @@ const updateManyMock = jest.fn(
     return { count: 1 };
   },
 );
+/** No conflicting verified-elsewhere creator by default; individual tests override this. */
+const findFirstMock = jest.fn(async () => null as { id: string } | null);
 const sendEmailVerificationEmailMock = jest.fn(
-  async (_email: string, _url: string) => undefined,
+  async (
+    _email: string,
+    _url: string,
+    _account: { slug: string; displayName: string | null },
+  ) => undefined,
 );
 
 jest.unstable_mockModule("../../db.js", () => ({
@@ -61,6 +67,7 @@ jest.unstable_mockModule("../../db.js", () => ({
       findUnique: findUniqueMock,
       update: updateMock,
       updateMany: updateManyMock,
+      findFirst: findFirstMock,
     },
   },
   disconnectDb: async (): Promise<void> => undefined,
@@ -205,6 +212,33 @@ describe("creator email verification", () => {
       error: { code: "INVALID_EMAIL_VERIFICATION_TOKEN" },
     });
     expect(updateManyMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects confirmation when the address is already verified on a different account (#377)", async () => {
+    const email = "shared@example.com";
+    creator.email = email;
+    findFirstMock.mockResolvedValueOnce({ id: "some_other_creator" });
+
+    const token = app.jwt.sign(
+      {
+        sub: creator.id,
+        email,
+        purpose: "creator-email-verification",
+      },
+      { expiresIn: "24h" },
+    );
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/email/verify?token=${encodeURIComponent(token)}`,
+    });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({
+      error: { code: "EMAIL_ALREADY_VERIFIED_ELSEWHERE" },
+    });
+    expect(updateManyMock).not.toHaveBeenCalled();
+    expect(creator.emailVerifiedAt).toBeNull();
   });
 
   it("does not accept a verification token as an authenticated creator session", async () => {

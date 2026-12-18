@@ -6,6 +6,7 @@
  */
 
 import { jest } from "@jest/globals";
+import { waitUntil } from "../helpers/wait-until.helper.js";
 
 process.env["DATABASE_URL"] ??= "postgresql://user:pass@localhost:5432/test";
 process.env["JWT_SECRET"] ??= "test-secret-at-least-32-chars-long-123456";
@@ -82,7 +83,7 @@ describe("indexer poll backoff scaling (#284)", () => {
     fetchTipEventsMock.mockRejectedValue(new Error("rpc unavailable"));
 
     const loop1 = startIndexer({ pollIntervalMs: 1_500, pollLimit: 200 });
-    await new Promise((r) => setTimeout(r, 50));
+    await waitUntil(() => calculatePollBackoffSpy.mock.calls.length > 0);
     await stopIndexer();
     await loop1;
 
@@ -92,7 +93,7 @@ describe("indexer poll backoff scaling (#284)", () => {
     calculatePollBackoffSpy.mockClear();
 
     const loop2 = startIndexer({ pollIntervalMs: 500, pollLimit: 200 });
-    await new Promise((r) => setTimeout(r, 50));
+    await waitUntil(() => calculatePollBackoffSpy.mock.calls.length > 0);
     await stopIndexer();
     await loop2;
 

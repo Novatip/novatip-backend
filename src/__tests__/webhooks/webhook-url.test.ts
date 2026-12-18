@@ -17,6 +17,8 @@ describe("webhook destination validation", () => {
     ["IPv4 private 10/8", "10.2.3.4"],
     ["IPv4 private 172.16/12", "172.20.1.1"],
     ["IPv4 private 192.168/16", "192.168.1.2"],
+    ["IPv4 IETF Protocol Assignments 192.0.0/24", "192.0.0.5"],
+    ["IPv4 TEST-NET-1 192.0.2/24", "192.0.2.5"],
     ["IPv4 link-local", "169.254.169.254"],
     ["IPv6 unspecified", "::"],
     ["IPv6 loopback", "::1"],
@@ -75,6 +77,15 @@ describe("webhook destination validation", () => {
     expect(isUnsafeWebhookAddress("93.184.216.34")).toBe(false);
     expect(() =>
       assertWebhookUrlForRegistration("https://93.184.216.34/hook"),
+    ).not.toThrow();
+  });
+
+  it("allows a 192.0.x.x address outside the two reserved /24s (#480)", () => {
+    // 192.0.1.0/24 and the rest of 192.0.0.0/16 beyond the two reserved
+    // blocks are ordinary, publicly-routable unicast space.
+    expect(isUnsafeWebhookAddress("192.0.1.5")).toBe(false);
+    expect(() =>
+      assertWebhookUrlForRegistration("https://192.0.1.5/hook"),
     ).not.toThrow();
   });
 });

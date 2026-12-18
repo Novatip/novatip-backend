@@ -34,8 +34,45 @@ export interface WebhookFailure {
 }
 
 /**
+ * The webhook ids already notified within the suppression window, for one
+ * creator. A dispatch fans one tip out to every enabled webhook, so this is
+ * meant to be loaded once per dispatch and passed to every
+ * {@link notifyWebhookFailure} call in that fan-out, rather than each
+ * failing webhook re-running an identical query.
+ */
+export async function loadRecentlyNotifiedWebhookIds(
+  creatorId: string,
+): Promise<Set<string>> {
+  const cutoff = new Date(Date.now() - SUPPRESS_WINDOW_MS);
+
+  // Scoped to the creator and the type, then matched against the specific
+  // webhook in application code — simpler than a JSON-path query, and the
+  // result set is bounded by the window regardless.
+  const recent = await db.notification.findMany({
+    where: {
+      creatorId,
+      type: "WEBHOOK_FAILED",
+      createdAt: { gte: cutoff },
+    },
+    select: { payload: true },
+  });
+
+  return new Set(
+    recent
+      .map((row) => (row.payload as unknown as { webhookId?: string }).webhookId)
+      .filter((id): id is string => typeof id === "string"),
+  );
+}
+
+/**
  * Record a WEBHOOK_FAILED notification for `creatorId`, unless one already
  * exists for the same webhook within the suppression window.
+ *
+ * `recentlyNotified` is the set {@link loadRecentlyNotifiedWebhookIds}
+ * returns; pass the one lookup shared across a dispatch's whole fan-out
+ * instead of letting each call load its own. Omit it only outside that
+ * fan-out (there is currently no such caller) — this function then loads it
+ * itself, so suppression still holds.
  *
  * Called from the dispatch path on every failed delivery, so it never
  * throws: a notification failing to write must not stop the delivery loop,
@@ -45,28 +82,11 @@ export interface WebhookFailure {
 export async function notifyWebhookFailure(
   creatorId: string,
   failure: WebhookFailure,
+  recentlyNotified?: Set<string>,
 ): Promise<void> {
   try {
-    const cutoff = new Date(Date.now() - SUPPRESS_WINDOW_MS);
-
-    // Scoped to the creator and the type, then matched against the specific
-    // webhook in application code — simpler than a JSON-path query, and the
-    // result set is bounded by the window regardless.
-    const recent = await db.notification.findMany({
-      where: {
-        creatorId,
-        type: "WEBHOOK_FAILED",
-        createdAt: { gte: cutoff },
-      },
-      select: { payload: true },
-    });
-
-    const alreadyNotified = recent.some(
-      (row) =>
-        (row.payload as unknown as { webhookId?: string }).webhookId ===
-        failure.webhookId,
-    );
-    if (alreadyNotified) return;
+    const seen = recentlyNotified ?? (await loadRecentlyNotifiedWebhookIds(creatorId));
+    if (seen.has(failure.webhookId)) return;
 
     await db.notification.create({
       data: {
@@ -79,6 +99,11 @@ export async function notifyWebhookFailure(
         },
       },
     });
+    // Covers a second failure for the same webhook within this same
+    // dispatch's fan-out (the contract's own concurrent-delivery loop never
+    // repeats a webhook, but a caller passing a shared set should not have
+    // to re-derive this).
+    seen.add(failure.webhookId);
   } catch (err) {
     failureLogger.error(
       { err, webhookId: failure.webhookId },

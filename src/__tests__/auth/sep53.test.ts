@@ -13,7 +13,7 @@
 
 import { jest } from "@jest/globals";
 import { Keypair } from "@stellar/stellar-sdk";
-import { buildChallengeMessage, signSep53Message } from "./auth-test.helper.js";
+import { buildChallengeMessage, signChallengeMessage } from "../helpers/auth-challenge.helper.js";
 
 process.env["DATABASE_URL"] ??= "postgresql://user:pass@localhost:5432/test";
 process.env["JWT_SECRET"] ??= "test-secret-at-least-32-chars-long-123456";
@@ -69,7 +69,7 @@ describe("SEP-53 challenge signature verification", () => {
   });
 
   it("accepts a valid SEP-53 signature over the challenge message", async () => {
-    const sig = signSep53Message(kp, message);
+    const sig = signChallengeMessage(kp, message);
 
     const result = await verifyChallenge(wallet, message, sig, signJwtMock);
 
@@ -93,7 +93,7 @@ describe("SEP-53 challenge signature verification", () => {
 
   it("rejects a signature from a different keypair", async () => {
     const otherKp = Keypair.random();
-    const sig = signSep53Message(otherKp, message);
+    const sig = signChallengeMessage(otherKp, message);
 
     await expect(
       verifyChallenge(wallet, message, sig, signJwtMock),
@@ -111,7 +111,7 @@ describe("SEP-53 challenge signature verification", () => {
       nonce: NONCE,
       domain: "evil.example.com",
     });
-    const sig = signSep53Message(kp, otherMessage);
+    const sig = signChallengeMessage(kp, otherMessage);
 
     await expect(
       verifyChallenge(wallet, message, sig, signJwtMock),
@@ -124,7 +124,7 @@ describe("SEP-53 challenge signature verification", () => {
   });
 
   it("rejects a tampered signature", async () => {
-    const sig = signSep53Message(kp, message);
+    const sig = signChallengeMessage(kp, message);
     const flippedFirstByte = ((parseInt(sig.slice(0, 2), 16) ^ 0xff) & 0xff)
       .toString(16)
       .padStart(2, "0");
