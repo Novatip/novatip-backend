@@ -23,6 +23,7 @@ import {
   deleteCreator,
   isEmailVerificationInCooldown,
   recordEmailVerificationCooldown,
+  PROFILE_CACHE_TTL,
   type PublicCreator,
 } from "./creator.service.js";
 import { setTipMessageHidden } from "./messages.service.js";
@@ -94,6 +95,13 @@ export const creatorRoutes: FastifyPluginAsync = async (app) => {
     if (slug === null) return;
 
     const creator: PublicCreator = await getCreatorBySlug(slug);
+
+    // Same cached lookup, same bounded staleness window as
+    // resolver.routes.ts's GET /:slug — a CDN or browser can safely reuse
+    // this response for PROFILE_CACHE_TTL instead of falling back to
+    // heuristic caching that the server-side cache invalidation can't reach.
+    reply.header("Cache-Control", `public, max-age=${PROFILE_CACHE_TTL}`);
+
     return reply.send({ creator });
   });
 

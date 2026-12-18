@@ -40,6 +40,7 @@ export interface FakeWebhook {
   url: string;
   secret: string;
   enabled: boolean;
+  events: string[];
   consecutiveFailures: number;
   createdAt: Date;
   updatedAt: Date;
@@ -208,7 +209,12 @@ export function createFakeDb(): FakeDb {
         data,
         select,
       }: {
-        data: { creatorId: string; url: string; secret: string };
+        data: {
+          creatorId: string;
+          url: string;
+          secret: string;
+          events?: string[];
+        };
         select?: Select;
       }): Promise<Projected> => {
         const duplicate = [...webhooks.values()].some(
@@ -232,6 +238,7 @@ export function createFakeDb(): FakeDb {
           url: data.url,
           secret: encryptWebhookSecret(data.secret, fakeEncryptionKey),
           enabled: true,
+          events: data.events ?? ["tip.received"],
           consecutiveFailures: 0,
           createdAt: now,
           updatedAt: now,
@@ -301,6 +308,7 @@ export function createFakeDb(): FakeDb {
         where: WebhookWhere;
         data: {
           enabled?: boolean;
+          events?: string[];
           secret?: string;
           url?: string;
           consecutiveFailures?: number | { increment: number };
@@ -343,16 +351,22 @@ export function createFakeDb(): FakeDb {
         include,
       }: {
         where: { jarId: string };
-        include?: { webhooks?: { where?: { enabled?: boolean } } };
+        include?: {
+          webhooks?: {
+            where?: { enabled?: boolean; events?: { has?: string } };
+          };
+        };
       }): Promise<(FakeCreator & { webhooks: FakeWebhook[] }) | null> => {
         const creator = creators.get(where.jarId);
         if (creator === undefined) return null;
 
-        const wanted = include?.webhooks?.where?.enabled;
+        const wantedEnabled = include?.webhooks?.where?.enabled;
+        const wantedEvent = include?.webhooks?.where?.events?.has;
         const owned = [...webhooks.values()].filter(
           (row) =>
             row.creatorId === creator.id &&
-            (wanted === undefined || row.enabled === wanted),
+            (wantedEnabled === undefined || row.enabled === wantedEnabled) &&
+            (wantedEvent === undefined || row.events.includes(wantedEvent)),
         );
         return { ...creator, webhooks: owned };
       },
@@ -548,6 +562,7 @@ export function createFakeDb(): FakeDb {
           fakeEncryptionKey,
         ),
         enabled: webhook.enabled ?? true,
+        events: webhook.events ?? ["tip.received"],
         consecutiveFailures: webhook.consecutiveFailures ?? 0,
         createdAt: webhook.createdAt ?? now,
         updatedAt: webhook.updatedAt ?? now,

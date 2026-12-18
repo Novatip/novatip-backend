@@ -4,7 +4,7 @@
  */
 
 import { jest } from "@jest/globals";
-import type { TipEvent } from "@novatip/sdk";
+import { stroopsToUsdc, type TipEvent } from "@novatip/sdk";
 
 process.env["DATABASE_URL"] ??= "postgresql://user:pass@localhost:5432/test";
 process.env["JWT_SECRET"] ??= "test-secret-at-least-32-chars-long-123456";
@@ -117,7 +117,25 @@ describe("stored webhook payload bound", () => {
     seedDispatchTarget();
     const oversizedTip = { ...tip, message: "x".repeat(4_000) };
 
-    await withMaxPayloadSize(400, async () => {
+    // The limit must land exactly on the stripped payload's own size: large
+    // enough that it fits, but smaller than the truncated-only payload (which
+    // still carries a real amountRaw), so that alone is not enough. Computed
+    // from the actual fixture rather than a hardcoded guess, so this stays
+    // correct if the fixture's other fields ever change.
+    const strippedPayload = {
+      event: "tip.received",
+      jarId: oversizedTip.jarId,
+      from: oversizedTip.from,
+      amount: stroopsToUsdc(oversizedTip.amount),
+      amountRaw: "",
+      message: `${"x".repeat(200)}…`,
+      ledger: oversizedTip.ledger,
+      timestamp: oversizedTip.timestamp,
+      txHash: oversizedTip.txHash,
+    };
+    const limit = Buffer.byteLength(JSON.stringify(strippedPayload), "utf8");
+
+    await withMaxPayloadSize(limit, async () => {
       await dispatchWebhooks(oversizedTip);
     });
 
@@ -126,6 +144,43 @@ describe("stored webhook payload bound", () => {
       message: string;
     };
     expect(stored.message).toBe(`${"x".repeat(200)}…`);
+    expect(stored.amountRaw).toBe("");
+  });
+
+  it("does not append an ellipsis to a message that was never actually cut (#403)", async () => {
+    seedDispatchTarget();
+    // Short enough that slicing it to 200 characters changes nothing — the
+    // overhead of the fixed fields (address, amount, ledger, timestamp,
+    // tx hash) is what pushes the full payload over a small limit here, not
+    // the message.
+    const shortMessageTip = { ...tip, message: "hi" };
+
+    // A limit that fits the stripped payload (amountRaw cleared) but not the
+    // full payload — computed from the fixture, not a hardcoded guess, so a
+    // short message reaches the same trims a long one does.
+    const strippedPayload = {
+      event: "tip.received",
+      jarId: shortMessageTip.jarId,
+      from: shortMessageTip.from,
+      amount: stroopsToUsdc(shortMessageTip.amount),
+      amountRaw: "",
+      message: shortMessageTip.message,
+      ledger: shortMessageTip.ledger,
+      timestamp: shortMessageTip.timestamp,
+      txHash: shortMessageTip.txHash,
+    };
+    const limit = Buffer.byteLength(JSON.stringify(strippedPayload), "utf8");
+
+    await withMaxPayloadSize(limit, async () => {
+      await dispatchWebhooks(shortMessageTip);
+    });
+
+    const stored = fake.deliveries[0]?.payload as {
+      amountRaw: string;
+      message: string;
+    };
+    expect(stored.message).toBe("hi");
+    expect(stored.message.endsWith("…")).toBe(false);
     expect(stored.amountRaw).toBe("");
   });
 

@@ -132,6 +132,11 @@ model Webhook {
   /// Shared secret for HMAC signature verification
   secret    String
   enabled   Boolean  @default(true)
+  /// Event types this webhook receives. Defaults to the one real event type
+  /// that existed before this column, so a webhook registered before a
+  /// future second event type is added keeps receiving exactly what it
+  /// always did, with no silent opt-in to the new type.
+  events    String[] @default(["tip.received"])
   /// Consecutive automatic delivery failures; reset on success or re-enable
   consecutiveFailures Int @default(0)
   createdAt DateTime @default(now())
