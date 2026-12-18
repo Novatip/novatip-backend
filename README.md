@@ -1014,7 +1014,7 @@ npm run db:studio - open Prisma Studio. Caution: it opens unauthenticated read/w
 npm run db:seed - seed the @demo creator (safe to re-run)
 npm run check:reserved-slugs - report existing creators holding a reserved slug
 npm run check:env-docs - check README.md and .env.example document every env var config.ts reads
-npm run check:migration-timestamps - reject a prisma/migrations directory without a unique, well-formed timestamp prefix
+npm run check:migration-timestamps - before pushing a new migration, check that each directory in prisma/migrations has a unique 14-digit timestamp prefix
 
 ## License
 
