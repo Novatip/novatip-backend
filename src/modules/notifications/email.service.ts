@@ -387,6 +387,7 @@ export async function sendPendingTipDigests(
 
 let digestTimer: NodeJS.Timeout | null = null;
 let digestActive = false;
+let digestInFlightRun: Promise<void> | null = null;
 
 /** Start the background digest sender. Safe to call once at server startup. */
 export function startTipDigestScheduler(): void {
@@ -397,18 +398,22 @@ export function startTipDigestScheduler(): void {
   scheduleDigest(DIGEST_POLL_INTERVAL_MS);
 }
 
-/** Stop the background digest sender during server shutdown. */
-export function stopTipDigestScheduler(): void {
+/** Stop the background digest sender and wait for any in-flight run to finish. Called during server shutdown. */
+export function stopTipDigestScheduler(): Promise<void> {
   digestActive = false;
   if (digestTimer !== null) {
     clearTimeout(digestTimer);
     digestTimer = null;
   }
+
+  return digestInFlightRun ?? Promise.resolve();
 }
 
 function scheduleDigest(delayMs: number): void {
   digestTimer = setTimeout(() => {
-    void runDigest();
+    digestInFlightRun = runDigest().finally(() => {
+      digestInFlightRun = null;
+    });
   }, delayMs);
   digestTimer.unref();
 }

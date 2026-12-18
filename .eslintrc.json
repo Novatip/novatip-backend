@@ -17,6 +17,9 @@
     "prettier/prettier": "warn",
     "@typescript-eslint/no-unused-vars": ["warn", { "argsIgnorePattern": "^_" }],
     "@typescript-eslint/no-explicit-any": "warn",
+    "@typescript-eslint/no-floating-promises": "error",
+    "@typescript-eslint/no-misused-promises": ["error", { "checksVoidReturn": { "arguments": false } }],
+    "@typescript-eslint/await-thenable": "error",
     "no-restricted-syntax": [
       "error",
       {

@@ -51,20 +51,23 @@ services:
     ports:
       - "3001:3001"
     environment:
-      NODE_ENV:                  development
+      NODE_ENV:                  ${NODE_ENV:-development}
       PORT:                      3001
       HOST:                      0.0.0.0
+      # DATABASE_URL and REDIS_URL are pinned on purpose: inside the stack they
+      # must name the compose services (postgres, redis), while .env points at
+      # localhost for `npm run dev`. Every other key below reads .env first.
       DATABASE_URL:              postgresql://novatip:novatip@postgres:5432/novatip
       REDIS_URL:                 redis://redis:6379
-      JWT_SECRET:                local-dev-secret-change-me-at-least-32-chars
-      STELLAR_NETWORK:           testnet
-      SOROBAN_RPC_URL:           https://soroban-testnet.stellar.org
-      HORIZON_URL:               https://horizon-testnet.stellar.org
-      NETWORK_PASSPHRASE:        "Test SDF Network ; September 2015"
+      JWT_SECRET:                ${JWT_SECRET:-local-dev-secret-change-me-at-least-32-chars}
+      STELLAR_NETWORK:           ${STELLAR_NETWORK:-testnet}
+      SOROBAN_RPC_URL:           ${SOROBAN_RPC_URL:-https://soroban-testnet.stellar.org}
+      HORIZON_URL:               ${HORIZON_URL:-https://horizon-testnet.stellar.org}
+      NETWORK_PASSPHRASE:        "${NETWORK_PASSPHRASE:-Test SDF Network ; September 2015}"
       TIP_SPLITTER_CONTRACT_ID:  ${TIP_SPLITTER_CONTRACT_ID:-CPLACEHOLDER}
       USDC_CONTRACT_ID:          ${USDC_CONTRACT_ID:-CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA}
       INDEXER_START_LEDGER:      ${INDEXER_START_LEDGER:-0}
-      APP_BASE_URL:              http://localhost:3000
+      APP_BASE_URL:              ${APP_BASE_URL:-http://localhost:3000}
       WEBHOOK_ENCRYPTION_KEY:    ${WEBHOOK_ENCRYPTION_KEY:-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
       WEBHOOK_ALLOW_PRIVATE_HOSTS: ${WEBHOOK_ALLOW_PRIVATE_HOSTS:-true}
       NOTIFICATION_RETENTION_DAYS: ${NOTIFICATION_RETENTION_DAYS:-90}

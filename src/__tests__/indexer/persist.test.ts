@@ -8,6 +8,7 @@
 
 import { jest } from "@jest/globals";
 import type { TipEvent } from "@novatip/sdk";
+import { waitUntil } from "../helpers/wait-until.helper.js";
 
 process.env["DATABASE_URL"] ??= "postgresql://user:pass@localhost:5432/test";
 process.env["JWT_SECRET"] ??= "test-secret-not-used-for-signing";
@@ -317,7 +318,7 @@ describe("indexer persist (#151 unclaimed jar persistence & #84 named cursor id)
     });
 
     startUnownedTipPruner({ firstRunDelayMs: 20, intervalMs: 60_000 });
-    await new Promise((r) => setTimeout(r, 60));
+    await waitUntil(() => deleteManyTipMock.mock.calls.length > 0);
     stopUnownedTipPruner();
 
     expect(tips.map((t) => t.id)).toEqual(["fresh_unowned", "old_owned"]);
