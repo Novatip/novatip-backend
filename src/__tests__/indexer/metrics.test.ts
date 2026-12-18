@@ -81,7 +81,9 @@ jest.unstable_mockModule("../../redis.js", () => ({
   disconnectRedis: async (): Promise<void> => undefined,
 }));
 
-const { startIndexer, stopIndexer } = await import("../../indexer/indexer.js");
+const { handleEvent, startIndexer, stopIndexer } = await import(
+  "../../indexer/indexer.js"
+);
 const { getIndexerPollStatus } = await import("../../indexer/status.js");
 const {
   tipsIndexedCounter,
@@ -149,6 +151,20 @@ describe("indexer metrics wiring (#313)", () => {
 
     const lastPollMetric = await indexerLastPollGauge.get();
     expect(lastPollMetric.values[0]?.value).toBeGreaterThan(0);
+  });
+
+  test("handleEvent increments tips-indexed for a new tip without throwing", async () => {
+    persistTipMock
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false);
+    const event = makeTipEvent(120, "tx-handle-new");
+
+    await handleEvent(event as any);
+    await handleEvent(event as any);
+
+    const metric = await tipsIndexedCounter.get();
+    expect(metric.values[0]?.value).toBe(1);
+    expect(getIndexerPollStatus().lastError).toBeNull();
   });
 
   test("novatip_tips_indexed_total increments only when a new tip is handled", async () => {

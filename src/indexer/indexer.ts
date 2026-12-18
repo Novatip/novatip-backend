@@ -44,6 +44,7 @@ import {
   recordSuccessfulPoll,
 } from "./status.js";
 import {
+  recordTipIndexed,
   setLastSuccessfulPollGauge,
   updateIndexerCursor,
   updateIndexerLag,
