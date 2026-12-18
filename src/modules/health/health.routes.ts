@@ -14,18 +14,25 @@ import type { FastifyPluginAsync } from "fastify";
 import { getIndexerStatus, getReadiness } from "./health.service.js";
 import { config } from "../../config.js";
 
+let cachedPackageVersion: string | null = null;
+
 function getPackageVersion(): string {
+  if (cachedPackageVersion !== null) {
+    return cachedPackageVersion;
+  }
   try {
     const pkg = JSON.parse(
       readFileSync(new URL("../../../package.json", import.meta.url), "utf8"),
     ) as { version?: string };
 
-    return typeof pkg.version === "string" && pkg.version.trim() !== ""
-      ? pkg.version
-      : "unknown";
+    cachedPackageVersion =
+      typeof pkg.version === "string" && pkg.version.trim() !== ""
+        ? pkg.version
+        : "unknown";
   } catch {
-    return "unknown";
+    cachedPackageVersion = "unknown";
   }
+  return cachedPackageVersion;
 }
 
 export const healthRoutes: FastifyPluginAsync = async (app) => {
