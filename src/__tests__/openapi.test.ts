@@ -93,7 +93,7 @@ describe("OpenAPI route", () => {
       in: "query",
       schema: {
         type: "integer",
-        minimum: 64,
+        minimum: 256,
         maximum: 2048,
         default: 512,
       },
