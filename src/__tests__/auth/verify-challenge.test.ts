@@ -10,7 +10,7 @@ import { jest } from "@jest/globals";
 import { Prisma } from "@prisma/client";
 import { Keypair } from "@stellar/stellar-sdk";
 import { jarIdForSlug } from "../../modules/creator/jar-id.js";
-import { buildChallengeMessage, signSep53Message } from "./auth-test.helper.js";
+import { buildChallengeMessage, signChallengeMessage } from "../helpers/auth-challenge.helper.js";
 
 process.env["DATABASE_URL"] ??= "postgresql://user:pass@localhost:5432/test";
 process.env["JWT_SECRET"] ??= "test-secret-not-used-for-signing";
@@ -108,7 +108,7 @@ describe("verifyChallenge (#88 single query and #89 slug collision handling)", (
     jest.clearAllMocks();
     consumeAuthNonceMock.mockResolvedValue(nonce);
     signedMessage = buildChallengeMessage({ walletAddress: wallet, nonce });
-    sig = signSep53Message(kp, signedMessage);
+    sig = signChallengeMessage(kp, signedMessage);
   });
 
   it("resolves an existing creator in a single query and returns isNewUser: false (#88)", async () => {

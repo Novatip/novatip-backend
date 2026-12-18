@@ -54,27 +54,29 @@ function boundPayload(payload: DeliveryPayload, limit: number): object {
   const json = JSON.stringify(payload);
   if (Buffer.byteLength(json, "utf8") <= limit) return payload as object;
 
+  if (payload.event === "tip.received") {
+    // Truncate message first — it is the largest variable field.
+    const truncated: WebhookPayload = {
+      ...payload,
+      message: payload.message.slice(0, 200) + "…",
+    };
+    const reduced = JSON.stringify(truncated);
+    if (Buffer.byteLength(reduced, "utf8") <= limit) {
+      return truncated as object;
+    }
+
+    // Still too large — strip amountRaw as well.
+    const stripped: WebhookPayload = { ...truncated, amountRaw: "" };
+    if (Buffer.byteLength(JSON.stringify(stripped), "utf8") <= limit) {
+      return stripped as object;
+    }
+  }
+
+  // Last resort — fall back to a bare diagnostic marker only once the
+  // event-specific truncation tiers above have failed to fit.
   const diagnostic = { event: payload.event, truncated: true };
   if (Buffer.byteLength(JSON.stringify(diagnostic), "utf8") <= limit) {
     return diagnostic;
-  }
-
-  if (payload.event !== "tip.received") {
-    return {};
-  }
-
-  // Truncate message first — it is the largest variable field.
-  const truncated: WebhookPayload = {
-    ...payload,
-    message: payload.message.slice(0, 200) + "…",
-  };
-  const reduced = JSON.stringify(truncated);
-  if (Buffer.byteLength(reduced, "utf8") <= limit) return truncated as object;
-
-  // Still too large — strip amountRaw as well.
-  const stripped: WebhookPayload = { ...truncated, amountRaw: "" };
-  if (Buffer.byteLength(JSON.stringify(stripped), "utf8") <= limit) {
-    return stripped as object;
   }
 
   return {};

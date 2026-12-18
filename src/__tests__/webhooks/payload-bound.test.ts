@@ -161,4 +161,41 @@ describe("stored webhook payload bound", () => {
     ).toBeLessThanOrEqual(10);
     expect(sentPayload()).toMatchObject({ event: "webhook.test", test: true });
   });
+
+  it("prefers the stripped tip-event record over the bare diagnostic marker whenever it fits", async () => {
+    // The stripped record (message truncated, amountRaw blanked) for this
+    // oversized tip is 488 bytes; the bare diagnostic marker is only 41
+    // bytes. A limit of 490 fits both, so the diagnostic marker must never
+    // be chosen here — it is a last resort, not a size-based shortcut.
+    seedDispatchTarget();
+    const oversizedTip = { ...tip, message: "x".repeat(4_000) };
+
+    await withMaxPayloadSize(490, async () => {
+      await dispatchWebhooks(oversizedTip);
+    });
+
+    const stored = fake.deliveries[0]?.payload as {
+      amountRaw: string;
+      message: string;
+      truncated?: boolean;
+    };
+    expect(stored.truncated).toBeUndefined();
+    expect(stored.message).toBe(`${"x".repeat(200)}…`);
+    expect(stored.amountRaw).toBe("");
+    expect(
+      Buffer.byteLength(JSON.stringify(stored), "utf8"),
+    ).toBeLessThanOrEqual(490);
+  });
+
+  it("only falls back to the bare diagnostic marker once no stripped tip-event record fits", async () => {
+    seedDispatchTarget();
+    const oversizedTip = { ...tip, message: "x".repeat(4_000) };
+
+    await withMaxPayloadSize(45, async () => {
+      await dispatchWebhooks(oversizedTip);
+    });
+
+    const stored = fake.deliveries[0]?.payload;
+    expect(stored).toEqual({ event: "tip.received", truncated: true });
+  });
 });

@@ -165,6 +165,16 @@ describe("webhook URL uniqueness", () => {
     expect(fake.webhooks.size).toBe(2);
   });
 
+  it("registers a WHATWG-valid slash-less URL instead of crashing createWebhook", async () => {
+    const created = await createWebhook(
+      CREATOR,
+      "https:hooks.example.com",
+      SECRET,
+    );
+
+    expect(created.url).toBe("https://hooks.example.com/");
+  });
+
   it("maps concurrent duplicate registrations to one success and one conflict", async () => {
     const attempts = await Promise.allSettled([
       createWebhook(CREATOR, "https://hooks.example.com/race/", SECRET),
