@@ -140,6 +140,7 @@ export interface UnownedTipPrunerOptions {
 
 let pruneTimer: NodeJS.Timeout | null = null;
 let pruneActive = false;
+let pruneInFlightRun: Promise<void> | null = null;
 
 /**
  * Start the periodic unowned tip prune. Safe to call once at server startup.
@@ -167,14 +168,16 @@ export function startUnownedTipPruner(options?: UnownedTipPrunerOptions): void {
   scheduleNextPrune(options?.firstRunDelayMs ?? FIRST_RUN_DELAY_MS, options);
 }
 
-/** Stop the periodic unowned tip prune. Called from the server's shutdown path. */
-export function stopUnownedTipPruner(): void {
+/** Stop the periodic unowned tip prune and wait for any in-flight run to finish. Called from the server's shutdown path. */
+export function stopUnownedTipPruner(): Promise<void> {
   pruneActive = false;
 
   if (pruneTimer !== null) {
     clearTimeout(pruneTimer);
     pruneTimer = null;
   }
+
+  return pruneInFlightRun ?? Promise.resolve();
 }
 
 function scheduleNextPrune(
@@ -182,7 +185,9 @@ function scheduleNextPrune(
   options?: UnownedTipPrunerOptions,
 ): void {
   pruneTimer = setTimeout(() => {
-    void runUnownedTipPrune(options);
+    pruneInFlightRun = runUnownedTipPrune(options).finally(() => {
+      pruneInFlightRun = null;
+    });
   }, delayMs);
 
   // Housekeeping must never be the reason the process stays alive.

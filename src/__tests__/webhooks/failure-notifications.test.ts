@@ -195,6 +195,29 @@ describe("repeat-failure suppression", () => {
   });
 });
 
+describe("shared suppression lookup across a dispatch's fan-out", () => {
+  it("runs one findMany for the whole creator, not one per failing webhook", async () => {
+    fake.seedCreator({ id: CREATOR, jarId: "@alice" });
+    const first = fake.seedWebhook({ creatorId: CREATOR });
+    const second = fake.seedWebhook({ creatorId: CREATOR });
+    const third = fake.seedWebhook({ creatorId: CREATOR });
+    failWith(500, "boom");
+
+    const client = fake.db as {
+      notification: { findMany: (...args: never[]) => unknown };
+    };
+    const findManySpy = jest.spyOn(client.notification, "findMany");
+
+    await dispatchWebhooks(tip);
+
+    expect(findManySpy).toHaveBeenCalledTimes(1);
+    const ids = fake.notifications.map(
+      (row) => (row.payload as { webhookId: string }).webhookId,
+    );
+    expect(ids.sort()).toEqual([first.id, second.id, third.id].sort());
+  });
+});
+
 describe("a broken notification write", () => {
   it("never stops the delivery from being recorded", async () => {
     fake.seedCreator({ id: CREATOR, jarId: "@alice" });

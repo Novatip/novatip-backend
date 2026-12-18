@@ -26,8 +26,9 @@ jest.unstable_mockModule("../../db.js", () => ({
 }));
 
 const { config } = await import("../../config.js");
-const { cutoffFor, pruneWebhookDeliveries, retentionEnabled } =
-  await import("../../modules/webhooks/retention.js");
+const { cutoffFor, pruneRetainedRows, retentionEnabled } = await import(
+  "../../modules/webhooks/retention.js"
+);
 
 const NOW = new Date("2026-06-01T12:00:00.000Z");
 const DAY_MS = 24 * 60 * 60 * 1_000;
@@ -89,7 +90,7 @@ describe("retentionEnabled", () => {
   );
 });
 
-describe("pruneWebhookDeliveries", () => {
+describe("pruneRetainedRows", () => {
   it("uses the success and failure windows independently", async () => {
     await withRetentionConfig(
       { successDays: 7, failureDays: 30, batchSize: 10 },
@@ -107,9 +108,10 @@ describe("pruneWebhookDeliveries", () => {
           "new-failure",
         );
 
-        await expect(pruneWebhookDeliveries(NOW)).resolves.toEqual({
+        await expect(pruneRetainedRows(NOW)).resolves.toEqual({
           deletedSuccesses: 1,
           deletedFailures: 1,
+          deletedNotifications: 0,
           truncated: false,
         });
         expect(fake.deliveries.map((row) => row.id).sort()).toEqual([
@@ -134,7 +136,7 @@ describe("pruneWebhookDeliveries", () => {
         seedDelivery(true, new Date(NOW.getTime() - 365 * DAY_MS), "success");
         seedDelivery(false, new Date(NOW.getTime() - 365 * DAY_MS), "failure");
 
-        const result = await pruneWebhookDeliveries(NOW);
+        const result = await pruneRetainedRows(NOW);
 
         expect(fake.deliveries.map((row) => row.id)).toEqual([
           `delivery-${window.kept}`,
@@ -158,9 +160,10 @@ describe("pruneWebhookDeliveries", () => {
         seedDelivery(false, new Date(NOW.getTime() - 31 * DAY_MS), "failure-1");
         seedDelivery(false, new Date(NOW.getTime() - 31 * DAY_MS), "failure-2");
 
-        await expect(pruneWebhookDeliveries(NOW)).resolves.toEqual({
+        await expect(pruneRetainedRows(NOW)).resolves.toEqual({
           deletedSuccesses: 49,
           deletedFailures: 1,
+          deletedNotifications: 0,
           truncated: true,
         });
         expect(fake.deliveries.map((row) => row.id)).toEqual([

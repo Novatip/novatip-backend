@@ -97,44 +97,36 @@ describe("webhook URL uniqueness", () => {
     );
   });
 
-  it.each([
-    ["https://hooks.example.com\\hook", "https://hooks.example.com/hook"],
-    ["https:\\\\hooks.example.com\\hook", "https://hooks.example.com/hook"],
-    [
-      "https://hooks.example.com\\hook?key=one",
-      "https://hooks.example.com/hook?key=one",
-    ],
-  ])(
-    "treats backslashes as path separators, matching WHATWG URL authority parsing (%s)",
-    (withBackslash, withSlash) => {
-      expect(normalizeWebhookUrl(withBackslash)).toBe(
-        normalizeWebhookUrl(withSlash),
-      );
-    },
-  );
-
-  it("rejects a duplicate registered with backslashes instead of slashes", async () => {
-    await createWebhook(CREATOR, "https://hooks.example.com/hook", SECRET);
-
-    await expect(
-      createWebhook(CREATOR, "https://hooks.example.com\\hook", SECRET),
-    ).rejects.toMatchObject({ statusCode: 409, code: WEBHOOK_URL_EXISTS_CODE });
+  it("agrees with new URL() on the host for a backslash in the authority (#483)", () => {
+    // The real WHATWG parser (the SSRF guard's own parser) treats a
+    // backslash as a path separator for a special scheme, so the host here
+    // is good.com, not evil.com — the old regex-based normalizer mis-parsed
+    // "good.com\@evil.com" as userinfo "good.com\" plus host "evil.com".
+    const rawUrl = "https://good.com\\@evil.com/x";
+    expect(new URL(rawUrl).host).toBe("good.com");
+    expect(normalizeWebhookUrl(rawUrl)).toContain("good.com");
+    expect(normalizeWebhookUrl(rawUrl)).not.toContain("evil.com");
   });
 
-  it.each([
-    "https://hooks.example.com/a",
-    "https://Hooks.Example.COM/a",
-    "https://[::1]/a",
-    "https://hooks.example.com:8443/a",
-  ])(
-    "derives the host from the URL authority, matching new URL().hostname (%s)",
-    (rawUrl) => {
-      const normalized = normalizeWebhookUrl(rawUrl);
-      expect(new URL(normalized).hostname).toBe(
-        new URL(rawUrl).hostname.toLowerCase(),
-      );
-    },
-  );
+  it("does not crash on a URL with no // after the scheme (#483)", () => {
+    // Valid per new URL() (and therefore accepted by the SSRF guard); the
+    // old regex required a literal "://" and would always throw here.
+    expect(() => normalizeWebhookUrl("https:hooks.example.com")).not.toThrow();
+    expect(normalizeWebhookUrl("https:hooks.example.com")).toBe(
+      new URL("https:hooks.example.com").toString(),
+    );
+  });
+
+  it("canonicalizes an IPv6 host literal to the same compressed form new URL().host produces (#483)", () => {
+    const expanded = normalizeWebhookUrl(
+      "https://[2001:0db8:0000:0000:0000:0000:0000:0001]/x",
+    );
+    const compressed = normalizeWebhookUrl("https://[2001:db8::1]/x");
+    expect(expanded).toBe(compressed);
+    expect(expanded).toContain(
+      new URL("https://[2001:db8::1]/x").host,
+    );
+  });
 
   it("allows distinct paths and query parameters for one creator", async () => {
     const first = await createWebhook(

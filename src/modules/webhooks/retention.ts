@@ -224,7 +224,7 @@ export function startDeliveryPruner(): void {
   pruner.start();
 }
 
-/** Stop the periodic prune. Called from the server's shutdown path. */
-export function stopDeliveryPruner(): void {
-  pruner.stop();
+/** Stop the periodic prune and wait for any in-flight run to finish. Called from the server's shutdown path. */
+export function stopDeliveryPruner(): Promise<void> {
+  return pruner.stop();
 }

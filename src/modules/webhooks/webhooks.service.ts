@@ -20,7 +20,10 @@ import type { TipEvent } from "@novatip/sdk";
 import { stroopsToUsdc } from "@novatip/sdk";
 import { logger } from "../../utils/logger.js";
 import { assertWebhookLimit, webhookLimit } from "./limit.js";
-import { notifyWebhookFailure } from "../notifications/webhook-failure.service.js";
+import {
+  loadRecentlyNotifiedWebhookIds,
+  notifyWebhookFailure,
+} from "../notifications/webhook-failure.service.js";
 import {
   recordWebhookDecryptError,
   recordWebhookDelivery,
@@ -257,6 +260,11 @@ export async function dispatchWebhooks(event: TipEvent): Promise<void> {
 
   const body = JSON.stringify(payload);
 
+  // Loaded once for the whole fan-out: every webhook below belongs to this
+  // same creator, so each failing one would otherwise re-run an identical
+  // findMany against the suppression window.
+  const recentlyNotified = await loadRecentlyNotifiedWebhookIds(creator.id);
+
   await Promise.all(
     creator.webhooks.map(async (webhook) => {
       let outcome: DeliveryOutcome | null;
@@ -278,11 +286,15 @@ export async function dispatchWebhooks(event: TipEvent): Promise<void> {
       if (outcome === null) return;
 
       if (!outcome.success) {
-        await notifyWebhookFailure(creator.id, {
-          webhookId: webhook.id,
-          url: webhook.url,
-          statusCode: outcome.statusCode,
-        });
+        await notifyWebhookFailure(
+          creator.id,
+          {
+            webhookId: webhook.id,
+            url: webhook.url,
+            statusCode: outcome.statusCode,
+          },
+          recentlyNotified,
+        );
       }
     }),
   );
@@ -1115,21 +1127,59 @@ export async function rotateWebhookSecret(
   return { ...webhook, secret };
 }
 
+/** Rows deleted per statement when clearing a webhook's delivery history. */
+export const WEBHOOK_DELETE_BATCH_SIZE = 500;
+
+/**
+ * Delete every WebhookDelivery row for `webhookId` in bounded batches.
+ *
+ * A webhook can accumulate a very large delivery history (one row per
+ * dispatch attempt, kept until retention catches up — see retention.ts's own
+ * doc comment on exactly this). A single unbounded `deleteMany` over that
+ * backlog would hold row locks across the whole range in one long statement;
+ * batching by id keeps each statement short, the same way retention.ts does.
+ */
+async function deleteWebhookDeliveriesInBatches(webhookId: string): Promise<void> {
+  for (;;) {
+    const rows = await db.webhookDelivery.findMany({
+      where: { webhookId },
+      select: { id: true },
+      take: WEBHOOK_DELETE_BATCH_SIZE,
+    });
+    if (rows.length === 0) return;
+
+    await db.webhookDelivery.deleteMany({
+      where: { id: { in: rows.map((row) => row.id) } },
+    });
+
+    if (rows.length < WEBHOOK_DELETE_BATCH_SIZE) return;
+  }
+}
+
+/**
+ * Delete a webhook and its delivery history.
+ *
+ * Ownership is checked first and the deliveries are cleared before the
+ * webhook row itself, outside of one all-encompassing transaction: batching
+ * the delivery delete (see `deleteWebhookDeliveriesInBatches`) means the
+ * whole operation can no longer be one atomic statement anyway, and holding
+ * the webhook row's lock for the entire multi-batch delete would defeat the
+ * point of batching it.
+ */
 export async function deleteWebhook(
   creatorId: string,
   webhookId: string,
 ): Promise<boolean> {
-  return db.$transaction(async (tx) => {
-    const webhook = await tx.webhook.findFirst({
-      where: { id: webhookId, creatorId },
-      select: { id: true },
-    });
-    if (!webhook) return false;
-
-    await tx.webhookDelivery.deleteMany({ where: { webhookId } });
-    const { count } = await tx.webhook.deleteMany({
-      where: { id: webhookId, creatorId },
-    });
-    return count > 0;
+  const webhook = await db.webhook.findFirst({
+    where: { id: webhookId, creatorId },
+    select: { id: true },
   });
+  if (!webhook) return false;
+
+  await deleteWebhookDeliveriesInBatches(webhookId);
+
+  const { count } = await db.webhook.deleteMany({
+    where: { id: webhookId, creatorId },
+  });
+  return count > 0;
 }

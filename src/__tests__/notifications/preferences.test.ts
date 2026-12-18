@@ -267,6 +267,15 @@ describe("PATCH /preferences validation", () => {
     ],
     ["a non-object preferences", { preferences: "on" }],
     ["a missing preferences key", { emailEnabled: false }],
+    [
+      "a misspelled flag",
+      { preferences: { emailEnabled: true, webHookEnabled: false } },
+    ],
+    ["an unknown flag", { preferences: { smsEnabled: true } }],
+    [
+      "an unknown top-level key",
+      { preferences: { emailEnabled: false }, extra: 1 },
+    ],
   ])("rejects %s with a 400 and writes nothing", async (_label, payload) => {
     const res = await app.inject({
       method: "PATCH",
