@@ -806,8 +806,20 @@ export async function rotateWebhookSecrets(
     if (!isEncryptedWebhookSecret(row.secret)) {
       continue;
     }
+    let plaintext: string;
     try {
-      const plaintext = decryptWebhookSecret(row.secret, oldKey);
+      plaintext = decryptWebhookSecret(row.secret, oldKey);
+    } catch (err) {
+      failed++;
+      recordWebhookDecryptError();
+      webhookLogger.error(
+        { err, webhookId: row.id },
+        "failed to decrypt webhook secret during key rotation",
+      );
+      continue;
+    }
+
+    try {
       const reencrypted = encryptWebhookSecret(plaintext, newKey);
       const result = await db.webhook.updateMany({
         where: { id: row.id, secret: row.secret },
