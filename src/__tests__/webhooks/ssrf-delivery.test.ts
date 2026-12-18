@@ -33,7 +33,8 @@ jest.unstable_mockModule("../../modules/webhooks/webhook-request.js", () => ({
 }));
 
 process.env["WEBHOOK_ALLOW_PRIVATE_HOSTS"] = "false";
-const { config } = await import("../../config.js");
+const { setAllowPrivateHostsOverride } =
+  await import("../../modules/webhooks/webhook-url.js");
 const { dispatchWebhooks, sendTestPing } =
   await import("../../modules/webhooks/webhooks.service.js");
 
@@ -55,11 +56,16 @@ const realFetch = globalThis.fetch;
 
 beforeEach(() => {
   fake = createFakeDb();
-  config.webhooks.allowPrivateHosts = false;
+  setAllowPrivateHostsOverride(undefined);
   mockFetch.mockReset();
   globalThis.fetch = mockFetch as unknown as typeof fetch;
   postWebhookMock.mockReset();
   postWebhookMock.mockResolvedValue(new Response("ok", { status: 200 }));
+});
+
+afterEach(() => {
+  // Never let an allow-private-hosts override leak into the next test case.
+  setAllowPrivateHostsOverride(undefined);
 });
 
 afterAll(() => {
@@ -126,6 +132,48 @@ describe("SSRF guard in webhook delivery", () => {
       address: "93.184.216.34",
       family: 4,
     });
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("dispatches a loopback URL when private hosts are explicitly allowed", async () => {
+    setAllowPrivateHostsOverride(true);
+    fake.seedCreator({ id: CREATOR_ID, jarId: tip.jarId });
+    const webhook = fake.seedWebhook({
+      creatorId: CREATOR_ID,
+      url: PRIVATE_URL,
+    });
+
+    await dispatchWebhooks(tip);
+
+    expect(fake.deliveries).toHaveLength(1);
+    expect(fake.deliveries[0]).toMatchObject({
+      webhookId: webhook.id,
+      success: true,
+      statusCode: 200,
+    });
+    expect(postWebhookMock).toHaveBeenCalledTimes(1);
+    expect(postWebhookMock.mock.calls[0]?.[2]).toBeUndefined();
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("blocks a loopback URL again after an allowed test case leaves its override behind", async () => {
+    // The previous case enabled private hosts and did not reset the override;
+    // the afterEach hook must have restored the default before this case runs.
+    fake.seedCreator({ id: CREATOR_ID, jarId: tip.jarId });
+    const webhook = fake.seedWebhook({
+      creatorId: CREATOR_ID,
+      url: PRIVATE_URL,
+    });
+
+    await dispatchWebhooks(tip);
+
+    expect(fake.deliveries).toHaveLength(1);
+    expect(fake.deliveries[0]).toMatchObject({
+      webhookId: webhook.id,
+      success: false,
+      statusCode: null,
+    });
+    expect(postWebhookMock).not.toHaveBeenCalled();
     expect(mockFetch).not.toHaveBeenCalled();
   });
 });
