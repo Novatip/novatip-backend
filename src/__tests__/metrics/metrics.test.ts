@@ -103,6 +103,7 @@ describe("Metrics endpoint", () => {
 
       // Check for Prometheus format markers
       expect(body).toContain("# HELP");
+      expect(body).toMatch(/^(process_|nodejs_)/m);
       expect(body).toContain("# TYPE");
 
       // Check for our custom metrics
