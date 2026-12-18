@@ -45,6 +45,7 @@ const {
   WEBHOOK_SECRET_DECRYPT_FAILED_CODE,
   DEFAULT_DELIVERY_PAGE_SIZE,
   MAX_DELIVERY_PAGE_SIZE,
+  WEBHOOK_DELETE_BATCH_SIZE,
 } = await import("../../modules/webhooks/webhooks.service.js");
 
 const { DeliveryQuery } =
@@ -125,6 +126,37 @@ describe("deleteWebhook", () => {
 
   it("returns false for a nonexistent webhook", async () => {
     await expect(deleteWebhook(CREATOR, "wh_missing")).resolves.toBe(false);
+    expect(fake.deliveries).toHaveLength(0);
+  });
+
+  it("clears a large delivery history in bounded batches, not one statement (#482)", async () => {
+    const webhook = fake.seedWebhook({ creatorId: CREATOR });
+    const rowCount = WEBHOOK_DELETE_BATCH_SIZE + 1;
+    for (let i = 0; i < rowCount; i += 1) {
+      fake.seedDelivery({ webhookId: webhook.id });
+    }
+
+    const deleteManyCalls: number[] = [];
+    const originalDeleteMany = fake.db.webhookDelivery.deleteMany.bind(
+      fake.db.webhookDelivery,
+    );
+    fake.db.webhookDelivery.deleteMany = (async (
+      ...args: Parameters<typeof originalDeleteMany>
+    ) => {
+      const where = args[0]?.where as { id?: { in: string[] } } | undefined;
+      deleteManyCalls.push(where?.id?.in.length ?? 0);
+      return originalDeleteMany(...args);
+    }) as typeof originalDeleteMany;
+
+    await expect(deleteWebhook(CREATOR, webhook.id)).resolves.toBe(true);
+
+    // More than one statement, and every one of them bounded — never the
+    // single unbounded delete this issue is about.
+    expect(deleteManyCalls.length).toBeGreaterThan(1);
+    for (const batchSize of deleteManyCalls) {
+      expect(batchSize).toBeLessThanOrEqual(WEBHOOK_DELETE_BATCH_SIZE);
+    }
+    expect(deleteManyCalls.reduce((sum, n) => sum + n, 0)).toBe(rowCount);
     expect(fake.deliveries).toHaveLength(0);
   });
 });
