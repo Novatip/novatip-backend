@@ -179,10 +179,6 @@ export const creatorRoutes: FastifyPluginAsync = async (app) => {
             body.data.email,
           );
           if (!inCooldown) {
-            await recordEmailVerificationCooldown(
-              creator.id,
-              body.data.email,
-            );
             const token = app.jwt.sign(
               {
                 sub: creator.id,
@@ -196,11 +192,22 @@ export const creatorRoutes: FastifyPluginAsync = async (app) => {
               config.apiBaseUrl,
             );
             confirmationUrl.searchParams.set("token", token);
-            await sendEmailVerificationEmail(
-              body.data.email,
-              confirmationUrl.toString(),
-              { slug: creator.slug, displayName: creator.displayName },
-            );
+            try {
+              await sendEmailVerificationEmail(
+                body.data.email,
+                confirmationUrl.toString(),
+                { slug: creator.slug, displayName: creator.displayName },
+              );
+              await recordEmailVerificationCooldown(
+                creator.id,
+                body.data.email,
+              );
+            } catch (err) {
+              request.log.warn(
+                { err, creatorId: creator.id },
+                "Failed to send creator verification email",
+              );
+            }
           }
         }
 
