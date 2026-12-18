@@ -1137,8 +1137,8 @@ export const openApiSpecification = {
         properties: {
           creator: schema("PublicCreator"),
           tipUrl: { type: "string", format: "uri" },
-          qrSvgUrl: { type: "string" },
-          qrPngUrl: { type: "string" },
+          qrSvgUrl: { type: "string", format: "uri" },
+          qrPngUrl: { type: "string", format: "uri" },
         },
         required: ["creator", "tipUrl", "qrSvgUrl", "qrPngUrl"],
       },
