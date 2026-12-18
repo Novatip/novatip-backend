@@ -1,3 +1,9 @@
+import {
+  PNG_QR_WIDTH_DEFAULT,
+  PNG_QR_WIDTH_MAX,
+  PNG_QR_WIDTH_MIN,
+} from "./modules/qr/qr.routes.js";
+
 const schema = (name: string) => ({
   $ref: `#/components/schemas/${name}`,
 });
@@ -439,12 +445,12 @@ export const openApiSpecification = {
           validatedSlugParameter,
           queryParameter(
             "width",
-            "PNG image width in pixels (256–2048, default 512).",
+            `PNG image width in pixels (${PNG_QR_WIDTH_MIN}–${PNG_QR_WIDTH_MAX}, default ${PNG_QR_WIDTH_DEFAULT}).`,
             {
               type: "integer",
-              minimum: 256,
-              maximum: 2048,
-              default: 512,
+              minimum: PNG_QR_WIDTH_MIN,
+              maximum: PNG_QR_WIDTH_MAX,
+              default: PNG_QR_WIDTH_DEFAULT,
             },
           ),
         ],
