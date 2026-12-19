@@ -19,6 +19,7 @@ import Fastify, {
   type FastifyInstance,
   type FastifyRequest,
   type FastifyReply,
+  type InjectOptions,
 } from "fastify";
 import jwtPlugin from "@fastify/jwt";
 
@@ -97,7 +98,7 @@ function authHeaders(): { authorization: string } {
   return { authorization: `Bearer ${token}` };
 }
 
-async function patchMe(body: unknown) {
+async function patchMe(body: InjectOptions["payload"]) {
   return app.inject({
     method: "PATCH",
     url: "/me",

@@ -35,11 +35,13 @@ describe("claimSlug and renameSlug atomicity", () => {
     await db.tip.create({
       data: {
         id: "tip_unattributed",
-        tipperWallet: "GTIPPER111",
+        txHash: "hash_unattributed",
+        ledger: 1000,
+        ledgerAt: new Date(),
+        fromAddress: "GTIPPER111",
         amount: "10000000",
         jarId: newJarId,
         creatorId: null,
-        signature: "sig_test",
       },
     });
 
