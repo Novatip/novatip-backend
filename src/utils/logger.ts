@@ -40,6 +40,7 @@ export function redactUrl(url: string | undefined): string | undefined {
   return `${pathname}?${sanitized.join("&")}`;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- pino and Fastify pass differently shaped request objects
 function serializeReq(req: any): any {
   if (!req || typeof req !== "object") return req;
   const base =
