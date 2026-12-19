@@ -105,6 +105,21 @@ export async function cacheSet(
 }
 
 /**
+ * Atomically create a cache entry only when it does not already exist.
+ * Unlike cacheSet, Redis errors are allowed to propagate so callers that rely
+ * on the atomic claim do not mistake a failed write for a successful claim.
+ */
+export async function cacheSetIfAbsent(
+  key: string,
+  value: string,
+  ttlSeconds: number,
+): Promise<boolean> {
+  return (
+    (await redis.set(`cache:${key}`, value, "EX", ttlSeconds, "NX")) === "OK"
+  );
+}
+
+/**
  * Retrieve a cached JSON value. Returns null on miss or Redis failure.
  */
 export async function cacheGet<T>(key: string): Promise<T | null> {
