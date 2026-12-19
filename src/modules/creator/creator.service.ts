@@ -88,8 +88,9 @@ export interface ClaimSlugInput {
    * caught rather than silently overridden.
    */
   jarId?: string | undefined;
-  displayName?: string | undefined;
-  bio?: string | undefined;
+  /** null clears the field, matching UpdateProfileBody. */
+  displayName?: string | null | undefined;
+  bio?: string | null | undefined;
   splits?: Array<{ to: string; bps: number }> | undefined;
 }
 
