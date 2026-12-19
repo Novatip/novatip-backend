@@ -39,6 +39,8 @@ export { RESERVED_SLUGS } from "./reserved-slugs.js";
  * deciding which creators are still unclaimed sign-in placeholders.
  */
 export const PLACEHOLDER_SLUG_REGEX = /^user_[0-9a-f]{8}$/;
+/** The literal prefix PLACEHOLDER_SLUG_REGEX matches, for startsWith queries. */
+export const PLACEHOLDER_SLUG_PREFIX = "user_";
 /**
  * How long a public profile stays in the Redis cache. Exported so the
  * resolver's Cache-Control max-age matches it — a browser or CDN holding a
