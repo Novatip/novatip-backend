@@ -9,6 +9,13 @@ import type { TipEvent } from "@novatip/sdk";
 import { db } from "../db.js";
 import { config } from "../config.js";
 import { logger } from "../utils/logger.js";
+import {
+  createBatchPruner,
+  cutoffFor,
+  FIRST_RUN_DELAY_MS,
+  MAX_BATCHES_PER_RUN,
+  type BatchPruner,
+} from "../utils/batch-pruner.js";
 
 const persistLogger = logger.child({ component: "indexer:persist" });
 
@@ -83,27 +90,29 @@ export async function readCursor(): Promise<number> {
   return cursor?.lastLedger ?? 0;
 }
 
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
-const DEFAULT_PRUNE_BATCH_SIZE = 500;
-const MAX_BATCHES_PER_RUN = 50;
-const FIRST_RUN_DELAY_MS = 60_000;
-const DEFAULT_PRUNE_INTERVAL_MS = 60 * 60_000;
+// ── Unowned tip retention ─────────────────────────────────────────────────────
+
+export interface UnownedTipPruneResult {
+  deleted: number;
+  /** True when the batch ceiling was hit with rows still outstanding. */
+  truncated: boolean;
+}
 
 /**
  * Prune unowned tips older than the configured number of days in bounded
- * batches, consistent with webhooks/retention.ts so a large backlog does not
- * hold row locks across the whole cutoff range in a single transaction.
- * Tips with no creatorId may belong to another application, so they are not
- * kept indefinitely.
+ * batches, consistent with the webhook and placeholder-creator pruners so a
+ * large backlog does not hold row locks across the whole cutoff range in a
+ * single transaction. Tips with no creatorId may belong to another
+ * application, so they are not kept indefinitely.
  */
-export async function pruneUnownedTips(
+async function pruneUnownedTipsInBatches(
   olderThanDays: number,
-  batchSize: number = DEFAULT_PRUNE_BATCH_SIZE,
-  maxBatches: number = MAX_BATCHES_PER_RUN,
-): Promise<number> {
-  if (olderThanDays <= 0) return 0;
+  batchSize: number,
+  maxBatches: number,
+): Promise<UnownedTipPruneResult> {
+  if (olderThanDays <= 0) return { deleted: 0, truncated: false };
 
-  const cutoff = new Date(Date.now() - olderThanDays * MS_PER_DAY);
+  const cutoff = cutoffFor(olderThanDays);
   let deleted = 0;
 
   for (let batchesUsed = 0; batchesUsed < maxBatches; batchesUsed += 1) {
@@ -116,17 +125,36 @@ export async function pruneUnownedTips(
       take: batchSize,
     });
 
-    if (rows.length === 0) break;
+    if (rows.length === 0) return { deleted, truncated: false };
 
     const { count } = await db.tip.deleteMany({
       where: { id: { in: rows.map((row) => row.id) } },
     });
     deleted += count;
 
-    if (rows.length < batchSize) break;
+    // A short page means the predicate is exhausted.
+    if (rows.length < batchSize) return { deleted, truncated: false };
   }
 
-  return deleted;
+  return { deleted, truncated: true };
+}
+
+/**
+ * Run one unowned-tip prune pass and report the number of rows deleted.
+ * Kept returning a plain count so existing callers and tests that treat the
+ * pruner as "delete what is due" keep their contract.
+ */
+export async function pruneUnownedTips(
+  olderThanDays: number,
+  batchSize: number = config.indexer.unownedTipPruneBatchSize,
+  maxBatches: number = MAX_BATCHES_PER_RUN,
+): Promise<number> {
+  const result = await pruneUnownedTipsInBatches(
+    olderThanDays,
+    batchSize,
+    maxBatches,
+  );
+  return result.deleted;
 }
 
 // ── Unowned tip pruner scheduler ──────────────────────────────────────────────
@@ -138,84 +166,67 @@ export interface UnownedTipPrunerOptions {
   maxBatches?: number;
 }
 
-let pruneTimer: NodeJS.Timeout | null = null;
-let pruneActive = false;
-let pruneInFlightRun: Promise<void> | null = null;
+/**
+ * The running pruner, so a second start while one is already scheduled joins
+ * it instead of scheduling a competing timer, and stop has something to await.
+ */
+let unownedTipPruner: BatchPruner | null = null;
 
 /**
  * Start the periodic unowned tip prune. Safe to call once at server startup.
  *
- * Each run reschedules itself on completion rather than firing on a fixed
- * interval, so a slow pass against a large backlog can never overlap the next.
+ * Scheduling — self-reschedule on completion with an unref'd timer, plus the
+ * shared batch ceiling and first-run delay — comes from utils/batch-pruner.ts,
+ * the same loop the webhook-delivery and placeholder-creator pruners use.
+ * Batch size and interval come from UNOWNED_TIP_PRUNE_BATCH_SIZE and
+ * UNOWNED_TIP_PRUNE_INTERVAL_MINUTES unless the caller overrides them.
  */
 export function startUnownedTipPruner(options?: UnownedTipPrunerOptions): void {
-  if (pruneTimer !== null || pruneActive) return;
+  if (unownedTipPruner !== null) return;
 
-  const retentionDays = config.indexer.unownedTipRetentionDays;
-  if (retentionDays <= 0) {
-    persistLogger.info(
+  const {
+    unownedTipRetentionDays,
+    unownedTipPruneBatchSize,
+    unownedTipPruneIntervalMinutes,
+  } = config.indexer;
+
+  const batchSize = options?.batchSize ?? unownedTipPruneBatchSize;
+  const maxBatches = options?.maxBatches ?? MAX_BATCHES_PER_RUN;
+
+  unownedTipPruner = createBatchPruner({
+    logger: persistLogger,
+    name: "unowned tip",
+    description: "unowned tips",
+    retentionEnabled: () => unownedTipRetentionDays > 0,
+    disabledMessage:
       "unowned tip retention disabled — unowned tips are kept indefinitely",
-    );
-    return;
-  }
+    getStartMetadata: () => ({
+      unownedTipRetentionDays,
+      unownedTipPruneBatchSize: batchSize,
+      unownedTipPruneIntervalMinutes,
+    }),
+    firstRunDelayMs: options?.firstRunDelayMs ?? FIRST_RUN_DELAY_MS,
+    getIntervalMs: () =>
+      options?.intervalMs ?? unownedTipPruneIntervalMinutes * 60_000,
+    runPrune: () =>
+      pruneUnownedTipsInBatches(
+        unownedTipRetentionDays,
+        batchSize,
+        maxBatches,
+      ),
+    getTotalDeleted: (result) => result.deleted,
+    getLogDetails: (result) => ({
+      deleted: result.deleted,
+      truncated: result.truncated,
+    }),
+  });
 
-  persistLogger.info(
-    { unownedTipRetentionDays: retentionDays },
-    "starting unowned tip pruner",
-  );
-
-  pruneActive = true;
-  scheduleNextPrune(options?.firstRunDelayMs ?? FIRST_RUN_DELAY_MS, options);
+  unownedTipPruner.start();
 }
 
 /** Stop the periodic unowned tip prune and wait for any in-flight run to finish. Called from the server's shutdown path. */
 export function stopUnownedTipPruner(): Promise<void> {
-  pruneActive = false;
-
-  if (pruneTimer !== null) {
-    clearTimeout(pruneTimer);
-    pruneTimer = null;
-  }
-
-  return pruneInFlightRun ?? Promise.resolve();
-}
-
-function scheduleNextPrune(
-  delayMs: number,
-  options?: UnownedTipPrunerOptions,
-): void {
-  pruneTimer = setTimeout(() => {
-    pruneInFlightRun = runUnownedTipPrune(options).finally(() => {
-      pruneInFlightRun = null;
-    });
-  }, delayMs);
-
-  // Housekeeping must never be the reason the process stays alive.
-  pruneTimer.unref();
-}
-
-async function runUnownedTipPrune(
-  options?: UnownedTipPrunerOptions,
-): Promise<void> {
-  if (!pruneActive) return;
-
-  try {
-    const deleted = await pruneUnownedTips(
-      config.indexer.unownedTipRetentionDays,
-      options?.batchSize,
-      options?.maxBatches,
-    );
-
-    if (deleted > 0) {
-      persistLogger.info({ deleted }, "pruned unowned tips");
-    }
-  } catch (err) {
-    // Retention is housekeeping: a failed pass is logged and retried on the
-    // next tick, never allowed to take the server down.
-    persistLogger.error({ err }, "unowned tip prune failed");
-  }
-
-  if (pruneActive) {
-    scheduleNextPrune(options?.intervalMs ?? DEFAULT_PRUNE_INTERVAL_MS, options);
-  }
+  const pruner = unownedTipPruner;
+  unownedTipPruner = null;
+  return pruner ? pruner.stop() : Promise.resolve();
 }

@@ -323,4 +323,31 @@ describe("indexer persist (#151 unclaimed jar persistence & #84 named cursor id)
 
     expect(tips.map((t) => t.id)).toEqual(["fresh_unowned", "old_owned"]);
   });
+
+  it("honors a configurable batch size and interval when scheduling unowned-tip prunes", async () => {
+    findManyTipMock
+      .mockResolvedValueOnce([{ id: "batch-run-1" }])
+      .mockResolvedValueOnce([{ id: "batch-run-2" }]);
+    deleteManyTipMock.mockResolvedValue({ count: 1 });
+
+    // batchSize 1 sizes each findMany page; intervalMs 50 (instead of the
+    // 60-minute default) is what makes a second scheduled run observable
+    // within the test's waitUntil window.
+    startUnownedTipPruner({
+      firstRunDelayMs: 5,
+      intervalMs: 50,
+      batchSize: 1,
+      maxBatches: 1,
+    });
+
+    await waitUntil(() => findManyTipMock.mock.calls.length >= 2);
+    stopUnownedTipPruner();
+
+    const firstCall = findManyTipMock.mock.calls[0]?.[0] as {
+      take?: number;
+    };
+    expect(firstCall?.take).toBe(1);
+    expect(findManyTipMock).toHaveBeenCalledTimes(2);
+    expect(deleteManyTipMock).toHaveBeenCalledTimes(2);
+  });
 });

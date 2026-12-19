@@ -9,9 +9,11 @@
 import {
   IDLE_CHECK_INTERVAL_MS,
   isIdleCheckDue,
+  isRetentionWindowError,
   isSaturatedLedger,
   planBatch,
   planIdleAdvance,
+  planRetentionRecovery,
   type LedgerBound,
 } from "../../indexer/cursor.js";
 
@@ -314,5 +316,98 @@ describe("isSaturatedLedger", () => {
     ];
 
     expect(isSaturatedLedger(events, 3)).toBe(true);
+  });
+});
+
+describe("isRetentionWindowError", () => {
+  // One matching message per regex pattern in RETENTION_WINDOW_ERROR_PATTERNS,
+  // so a regression in any single pattern is caught on its own rather than
+  // only through whichever message the end-to-end retention scenario in
+  // indexer.test.ts happens to use.
+  it("matches the 'within the ledger range' RPC message", () => {
+    expect(
+      isRetentionWindowError(
+        new Error("startLedger must be within the ledger range: 4000-5000"),
+      ),
+    ).toBe(true);
+  });
+
+  it("matches an 'outside ... retention' RPC message", () => {
+    expect(
+      isRetentionWindowError(
+        new Error("requested ledger is outside the retention boundary of this node"),
+      ),
+    ).toBe(true);
+  });
+
+  it("matches a 'retention ... window' RPC message", () => {
+    expect(
+      isRetentionWindowError(
+        new Error("ledger falls beyond the retention window for events"),
+      ),
+    ).toBe(true);
+  });
+
+  it("matches a 'ledger ... too old' RPC message", () => {
+    expect(
+      isRetentionWindowError(new Error("ledger 4210 is too old to query")),
+    ).toBe(true);
+  });
+
+  it("matches a 'ledger ... not available' RPC message", () => {
+    expect(
+      isRetentionWindowError(new Error("ledger 4210 is not available on this node")),
+    ).toBe(true);
+  });
+
+  it("matches a 'startLedger ... out of range' RPC message", () => {
+    expect(
+      isRetentionWindowError(
+        new Error("startLedger is out of range for the available event history"),
+      ),
+    ).toBe(true);
+  });
+
+  it("matches an 'oldest ... ledger' RPC message", () => {
+    expect(
+      isRetentionWindowError(
+        new Error("requested start precedes the oldest ledger kept by this RPC"),
+      ),
+    ).toBe(true);
+  });
+
+  it("matches a plain string error, not just Error instances", () => {
+    expect(isRetentionWindowError("startLedger too old for this node")).toBe(true);
+  });
+
+  it("returns false for a clearly unrelated error", () => {
+    expect(
+      isRetentionWindowError(new Error("ECONNREFUSED while dialing the RPC")),
+    ).toBe(false);
+    expect(isRetentionWindowError(new Error("database connection reset"))).toBe(
+      false,
+    );
+  });
+});
+
+describe("planRetentionRecovery", () => {
+  it("jumps the next fetch to the observed head and persists head - 1", () => {
+    expect(planRetentionRecovery(5_000, 101)).toEqual({
+      nextStartLedger: 5_000,
+      cursorLedger: 4_999,
+    });
+  });
+
+  it("returns null when the observed head equals the current start ledger", () => {
+    expect(planRetentionRecovery(5_000, 5_000)).toBeNull();
+  });
+
+  it("returns null when the observed head is behind the current start ledger", () => {
+    expect(planRetentionRecovery(4_999, 5_000)).toBeNull();
+  });
+
+  it("returns null for a non-finite observed head", () => {
+    expect(planRetentionRecovery(Number.NaN, 101)).toBeNull();
+    expect(planRetentionRecovery(Number.POSITIVE_INFINITY, 101)).toBeNull();
   });
 });
