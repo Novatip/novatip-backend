@@ -115,6 +115,7 @@ jest.unstable_mockModule("../../redis.js", () => ({
   consumeAuthNonce: jest.fn(async () => null),
   setAuthNonce: jest.fn(async () => undefined),
   cacheInvalidate: jest.fn(async () => undefined),
+  cacheInvalidatePrefix: jest.fn(async () => undefined),
   cacheGet: jest.fn(async () => null),
   cacheSet: jest.fn(async () => undefined),
   revokeCreatorTokens: jest.fn(async (creatorId: string) => {

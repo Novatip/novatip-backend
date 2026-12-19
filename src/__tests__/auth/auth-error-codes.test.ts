@@ -36,10 +36,17 @@ jest.unstable_mockModule("../../redis.js", () => ({
   redis: rateLimitRedis.redis,
   consumeAuthNonce: consumeAuthNonceMock,
   setAuthNonce: jest.fn(async () => undefined),
+  cacheInvalidate: jest.fn(async () => undefined),
+  cacheInvalidatePrefix: jest.fn(async () => undefined),
+  cacheGet: jest.fn(async () => null),
+  cacheSet: jest.fn(async () => undefined),
+  revokeCreatorTokens: jest.fn(async () => undefined),
+  areCreatorTokensRevoked: jest.fn(async () => false),
   disconnectRedis: async (): Promise<void> => undefined,
 }));
 
 const { buildServer } = await import("../../server.js");
+const { config } = await import("../../config.js");
 
 describe("auth error codes and global error handler (#248)", () => {
   let server: FastifyInstance;
@@ -145,6 +152,29 @@ describe("auth error codes and global error handler (#248)", () => {
         message: "Invalid Stellar account address.",
       },
     });
+  });
+
+  it("POST /api/v1/auth/challenge with invalid app base URL returns 500 AUTH_DOMAIN_NOT_CONFIGURED", async () => {
+    const originalAppBaseUrl = config.appBaseUrl;
+    (config as { appBaseUrl: string }).appBaseUrl = "not-a-valid-url";
+
+    try {
+      const res = await server.inject({
+        method: "POST",
+        url: "/api/v1/auth/challenge",
+        payload: { walletAddress: wallet },
+      });
+
+      expect(res.statusCode).toBe(500);
+      expect(res.json()).toEqual({
+        error: {
+          code: "AUTH_DOMAIN_NOT_CONFIGURED",
+          message: "Server authentication domain is not configured.",
+        },
+      });
+    } finally {
+      (config as { appBaseUrl: string }).appBaseUrl = originalAppBaseUrl;
+    }
   });
 
   it("POST /api/v1/auth/verify with bad signature returns 401 SIGNATURE_INVALID", async () => {

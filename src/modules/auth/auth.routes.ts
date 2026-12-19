@@ -49,11 +49,7 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
         return reply.status(400).send({ error: body.error.flatten() });
       }
 
-      const domain = new URL(config.appBaseUrl).host;
-      const challenge = await generateChallenge(
-        body.data.walletAddress,
-        domain,
-      );
+      const challenge = await generateChallenge(body.data.walletAddress);
       return reply.send(challenge);
     });
   });
