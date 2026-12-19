@@ -49,7 +49,6 @@ const mockSend =
 jest.unstable_mockModule("resend", () => ({
   Resend: jest.fn().mockImplementation(() => ({
     emails: { send: mockSend },
-    },
   })),
 }));
 
