@@ -55,8 +55,8 @@ describe("readiness probe timeout", () => {
     mockQueryRaw
       .mockImplementationOnce(
         () =>
-          new Promise<void>((resolve) => {
-            resolveHungQuery = resolve;
+          new Promise<never>((resolve) => {
+            resolveHungQuery = resolve as () => void;
           }),
       )
       .mockResolvedValueOnce(undefined as never);
