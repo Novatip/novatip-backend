@@ -903,7 +903,7 @@ export const openApiSpecification = {
         type: "object",
         properties: {
           walletAddress: { type: "string", minLength: 56, maxLength: 56 },
-          message: { type: "string" },
+          message: { type: "string", minLength: 1, maxLength: 2048 },
           signatureHex: { type: "string", minLength: 128, maxLength: 128 },
         },
         required: ["walletAddress", "message", "signatureHex"],
