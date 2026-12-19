@@ -7,6 +7,10 @@
     "declarationMap": false,
     "sourceMap": false
   },
-  "include": ["scripts", "prisma/seed.ts"],
+  "include": [
+    "scripts",
+    "prisma/seed.ts",
+    "src/__tests__/creator/seed-splits.test.ts"
+  ],
   "exclude": ["node_modules", "dist"]
 }

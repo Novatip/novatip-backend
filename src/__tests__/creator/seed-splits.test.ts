@@ -8,7 +8,12 @@
 import { jest } from "@jest/globals";
 import { CreatorSplitsSchema } from "../../modules/creator/creator-splits.schema.js";
 
-const upsertMock = jest.fn(async () => ({
+interface UpsertArgs {
+  create: { splits: unknown };
+  update: { splits: unknown };
+}
+
+const upsertMock = jest.fn(async (_args: UpsertArgs) => ({
   slug: "demo",
   jarId: "@demo",
 }));
@@ -28,10 +33,8 @@ describe("prisma/seed.ts DEMO_SPLITS validation (#363)", () => {
     await new Promise((resolve) => setTimeout(resolve, 10));
 
     expect(upsertMock).toHaveBeenCalledTimes(1);
-    const call = upsertMock.mock.calls[0]?.[0] as {
-      create: { splits: unknown };
-      update: { splits: unknown };
-    };
+    const call = upsertMock.mock.calls[0]?.[0];
+    if (!call) throw new Error("upsert was not called");
     expect(() => CreatorSplitsSchema.parse(call.create.splits)).not.toThrow();
     expect(() => CreatorSplitsSchema.parse(call.update.splits)).not.toThrow();
   });
