@@ -21,8 +21,7 @@ import {
   updateCreatorSplits,
   isSlugAvailable,
   deleteCreator,
-  isEmailVerificationInCooldown,
-  recordEmailVerificationCooldown,
+  claimEmailVerificationCooldown,
   PROFILE_CACHE_TTL,
   type PublicCreator,
 } from "./creator.service.js";
@@ -174,15 +173,11 @@ export const creatorRoutes: FastifyPluginAsync = async (app) => {
         });
 
         if (body.data.email && !creator.emailVerifiedAt) {
-          const inCooldown = await isEmailVerificationInCooldown(
+          const claimedCooldown = await claimEmailVerificationCooldown(
             creator.id,
             body.data.email,
           );
-          if (!inCooldown) {
-            await recordEmailVerificationCooldown(
-              creator.id,
-              body.data.email,
-            );
+          if (claimedCooldown) {
             const token = app.jwt.sign(
               {
                 sub: creator.id,
