@@ -47,6 +47,7 @@ interface OperationOptions {
   requestBody?: object;
   secured?: boolean;
   extraResponses?: Record<string, object>;
+  rateLimitExempt?: boolean;
   description?: string;
 }
 
@@ -58,6 +59,7 @@ function operation({
   requestBody,
   secured = false,
   extraResponses = {},
+  rateLimitExempt = false,
   description,
 }: OperationOptions) {
   return {
@@ -68,7 +70,7 @@ function operation({
     ...(requestBody && { requestBody }),
     responses: {
       [successStatus]: success,
-      "429": rateLimited,
+      ...(!rateLimitExempt && { "429": rateLimited }),
       ...(secured && {
         "401": json(
           "Missing or invalid bearer token.",
@@ -185,12 +187,14 @@ export const openApiSpecification = {
       get: operation({
         summary: "Liveness probe",
         success: json("The process is running.", schema("LivenessResponse")),
+        rateLimitExempt: true,
       }),
     },
     "/health/ready": {
       get: operation({
         summary: "Readiness probe",
         success: json("Dependency status.", schema("ReadinessResponse")),
+        rateLimitExempt: true,
         extraResponses: {
           "503": json(
             "One or more dependencies are unavailable.",
@@ -206,6 +210,7 @@ export const openApiSpecification = {
           "Persisted cursor and latest known chain ledger.",
           schema("IndexerStatusResponse"),
         ),
+        rateLimitExempt: true,
       }),
     },
     "/health/version": {
@@ -215,6 +220,7 @@ export const openApiSpecification = {
           "Package version, build commit, and configured Stellar network.",
           schema("HealthVersionResponse"),
         ),
+        rateLimitExempt: true,
       }),
     },
     "/auth/challenge": {
@@ -1137,8 +1143,8 @@ export const openApiSpecification = {
         properties: {
           creator: schema("PublicCreator"),
           tipUrl: { type: "string", format: "uri" },
-          qrSvgUrl: { type: "string" },
-          qrPngUrl: { type: "string" },
+          qrSvgUrl: { type: "string", format: "uri" },
+          qrPngUrl: { type: "string", format: "uri" },
         },
         required: ["creator", "tipUrl", "qrSvgUrl", "qrPngUrl"],
       },

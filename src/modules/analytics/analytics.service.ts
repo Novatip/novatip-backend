@@ -309,7 +309,12 @@ export async function getRecentTips(
   limit = RECENT_TIPS_DEFAULT_LIMIT,
   cursor?: string | null,
 ): Promise<RecentTipsPage> {
-  const take = Math.min(Math.max(limit, 1), RECENT_TIPS_MAX_LIMIT);
+  const take = clampInt(
+    limit,
+    1,
+    RECENT_TIPS_MAX_LIMIT,
+    RECENT_TIPS_DEFAULT_LIMIT,
+  );
 
   // Decoded before the cache read so a malformed cursor is a 400 either way.
   const after = cursor ? decodeTipCursor(cursor) : null;
@@ -540,7 +545,12 @@ export async function getPublicRecentTips(
   limit = PUBLIC_TIPS_DEFAULT_LIMIT,
   cursor?: string | null,
 ): Promise<PublicTipsPage> {
-  const take = Math.min(Math.max(limit, 1), PUBLIC_TIPS_MAX_LIMIT);
+  const take = clampInt(
+    limit,
+    1,
+    PUBLIC_TIPS_MAX_LIMIT,
+    PUBLIC_TIPS_DEFAULT_LIMIT,
+  );
   const after = cursor ? decodeTipCursor(cursor) : null;
 
   const key = `analytics:public-recent:${slug}:${take}:${cursor ?? "head"}`;
