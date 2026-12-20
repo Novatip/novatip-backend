@@ -134,7 +134,7 @@ const { config } = await import("../../config.js");
 
 function holdSlug(
   slug: string,
-  previousOwnerId: string,
+  previousOwnerId: string | null,
   releasedAt: Date,
 ): void {
   releases.set(slug, { slug, previousOwnerId, releasedAt });

@@ -90,6 +90,13 @@ matches `schema.prisma` — fix it before pushing, since `prisma migrate
 deploy` would otherwise drift from the schema at deploy time. If you changed
 `prisma/schema.prisma`, add the migration with `npm run db:migrate`.
 
+## Workflow files
+
+A duplicate mapping key in `.github/workflows/ci.yml` (for example two
+`services:` keys under one job) makes GitHub reject the whole workflow, so CI
+never runs. Run `npm run check:workflow-keys` after any merge that touches
+that file; it exits non-zero when a key is repeated at the same level.
+
 ## Opening a pull request
 
 - One issue per pull request, opened against `main`
