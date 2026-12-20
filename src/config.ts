@@ -490,7 +490,7 @@ export const config = {
      * tune it per deployment instead of editing the code.
      */
     global: {
-      max: optionalInt("RATE_LIMIT_MAX", 100),
+      max: optionalInt("RATE_LIMIT_MAX", 100, 1),
       /** @fastify/rate-limit's own format, e.g. "1 minute" or a ms count. */
       window: optional("RATE_LIMIT_WINDOW", "1 minute"),
     },
@@ -502,20 +502,20 @@ export const config = {
      * addresses, filling Redis with short-lived keys and starving legitimate
      * auth traffic — this is the dedicated, much tighter limit instead.
      */
-    authChallenge: optionalInt("AUTH_CHALLENGE_RATE_LIMIT", 5),
+    authChallenge: optionalInt("AUTH_CHALLENGE_RATE_LIMIT", 5, 1),
 
     /**
      * Per-IP cap on POST /auth/verify, which validates a Stellar signature and
      * performs database work on success.
      */
-    authVerify: optionalInt("AUTH_VERIFY_RATE_LIMIT", 5),
+    authVerify: optionalInt("AUTH_VERIFY_RATE_LIMIT", 5, 1),
 
     /**
      * Per-IP cap on the QR endpoints. QR generation is CPU-heavy (512px PNG
      * rasterisation) and public, so the shared global budget is far too
      * permissive — a single client could exhaust it with QR requests alone.
      */
-    qr: optionalInt("QR_RATE_LIMIT", 10),
+    qr: optionalInt("QR_RATE_LIMIT", 10, 1),
 
     /**
      * Per-IP cap on GET /resolve/:slug. The tip page calls it on every view,
@@ -525,28 +525,28 @@ export const config = {
      * the global budget, together with PUBLIC_RECENT_RATE_LIMIT, so these two
      * routes alone cannot exhaust it.
      */
-    resolve: optionalInt("RESOLVE_RATE_LIMIT", 30),
+    resolve: optionalInt("RESOLVE_RATE_LIMIT", 30, 1),
 
     /**
      * Per-IP cap on GET /public/:slug/recent, the tip page's supporter feed.
      * Same reasoning as RESOLVE_RATE_LIMIT — the page polls it, so it gets
      * its own bucket instead of draining the shared one.
      */
-    publicRecent: optionalInt("PUBLIC_RECENT_RATE_LIMIT", 30),
+    publicRecent: optionalInt("PUBLIC_RECENT_RATE_LIMIT", 30, 1),
 
     /**
      * Per-user cap on CSV export. Each call streams a creator's entire tip
      * history through the database in batches of 500.
      */
-    csvExport: optionalInt("CSV_EXPORT_RATE_LIMIT", 5),
+    csvExport: optionalInt("CSV_EXPORT_RATE_LIMIT", 5, 1),
 
     /**
      * Per-IP cap on creator email verification requests via PATCH /creators/me.
      */
-    emailVerification: optionalInt("EMAIL_VERIFICATION_RATE_LIMIT", 5),
+    emailVerification: optionalInt("EMAIL_VERIFICATION_RATE_LIMIT", 5, 1),
 
     /** Per-creator cap on POST /webhooks/:id/ping. */
-    webhookPing: optionalInt("WEBHOOK_PING_RATE_LIMIT", 10),
+    webhookPing: optionalInt("WEBHOOK_PING_RATE_LIMIT", 10, 1),
   },
 
   appBaseUrl,

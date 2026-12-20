@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import { register } from "./metrics.service.js";
 import { config } from "../../config.js";
@@ -34,7 +35,12 @@ export async function metricsRoutes(app: FastifyInstance): Promise<void> {
     }
 
     const providedToken = authHeader.substring(7);
-    if (providedToken !== token) {
+    const providedBuf = Buffer.from(providedToken);
+    const expectedBuf = Buffer.from(token);
+    if (
+      providedBuf.length !== expectedBuf.length ||
+      !timingSafeEqual(providedBuf, expectedBuf)
+    ) {
       reply.code(403).send({
         error: {
           code: "METRICS_FORBIDDEN",
