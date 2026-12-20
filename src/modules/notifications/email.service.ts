@@ -240,7 +240,7 @@ export async function sendTipNotification(event: TipEvent): Promise<void> {
 
     const content = tipEmailContent(creator, event);
     const delivered = await deliverEmail(
-      creator,
+      { ...creator, email: creator.email },
       content.subject,
       content.text,
       content.html,
@@ -357,7 +357,7 @@ export async function sendPendingTipDigests(
       `;
 
       const delivered = await deliverEmail(
-        creator,
+        { ...creator, email: creator.email },
         subject,
         text,
         html,

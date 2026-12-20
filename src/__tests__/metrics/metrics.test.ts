@@ -74,6 +74,19 @@ describe("Metrics endpoint", () => {
       });
     });
 
+    it("should return 403 with same-length incorrect token", async () => {
+      const sameLengthWrong = `${testToken.slice(0, -1)}X`;
+      const response = await server.inject({
+        method: "GET",
+        url: "/metrics",
+        headers: {
+          authorization: `Bearer ${sameLengthWrong}`,
+        },
+      });
+
+      expect(response.statusCode).toBe(403);
+    });
+
     it("should return metrics with correct token", async () => {
       const response = await server.inject({
         method: "GET",
@@ -90,6 +103,7 @@ describe("Metrics endpoint", () => {
 
       // Check for Prometheus format markers
       expect(body).toContain("# HELP");
+      expect(body).toMatch(/^(process_|nodejs_)/m);
       expect(body).toContain("# TYPE");
 
       // Check for our custom metrics

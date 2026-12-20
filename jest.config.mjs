@@ -1,3 +1,6 @@
+import { fileURLToPath } from "node:url";
+import { createDefaultEsmPreset } from "ts-jest";
+
 // `npm test` must never reach the Postgres integration suite, even with
 // DATABASE_URL set in the shell. Only `npm run test:integration`, which passes
 // --testPathPattern=integration, collects that directory.
@@ -16,9 +19,15 @@ const integrationRun = process.argv.some((arg) => arg.startsWith("--testPathPatt
  * @type {import("jest").Config}
  */
 const config = {
-  preset: "ts-jest/presets/default-esm",
+  ...createDefaultEsmPreset({
+    tsconfig: "<rootDir>/tsconfig.json",
+    compiler: fileURLToPath(
+      new URL("./test/ts-jest-compiler.cjs", import.meta.url),
+    ),
+    // TS151002 suggests isolatedModules, which would skip import type checking.
+    diagnostics: { ignoreCodes: [151002] },
+  }),
   testEnvironment: "node",
-  extensionsToTreatAsEsm: [".ts"],
   // Only run the TypeScript sources. Without this, a prior `npm run build`
   // leaves compiled copies in dist/ and every suite runs twice.
   //
@@ -34,18 +43,6 @@ const config = {
   moduleNameMapper: {
     // Rewrite .js imports to their .ts source so ts-jest can resolve them
     "^(\\.{1,2}/.*)\\.js$": "$1",
-  },
-  transform: {
-    "^.+\\.ts$": [
-      "ts-jest",
-      {
-        useESM: true,
-        tsconfig: {
-          module: "ES2022",
-          moduleResolution: "bundler",
-        },
-      },
-    ],
   },
 };
 
