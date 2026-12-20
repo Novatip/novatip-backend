@@ -41,6 +41,13 @@ export const webhookDeliveriesCounter = new Counter({
   registers: [register],
 });
 
+export const tipEmailDeliveriesCounter = new Counter({
+  name: "novatip_tip_email_deliveries_total",
+  help: "Total tip notification email delivery attempts",
+  labelNames: ["delivery_type", "outcome"],
+  registers: [register],
+});
+
 export const webhookDecryptErrorsCounter = new Counter({
   name: 'novatip_webhook_decrypt_errors_total',
   help: 'Total webhook secret decryption failures',
@@ -89,6 +96,13 @@ export function setLastSuccessfulPollGauge(): void {
 
 export function recordWebhookDelivery(outcome: "success" | "failure"): void {
   webhookDeliveriesCounter.inc({ outcome });
+}
+
+export function recordTipEmailDelivery(
+  deliveryType: "individual" | "digest",
+  outcome: "success" | "failure",
+): void {
+  tipEmailDeliveriesCounter.inc({ delivery_type: deliveryType, outcome });
 }
 
 export function recordWebhookDecryptError(): void {
