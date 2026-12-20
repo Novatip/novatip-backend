@@ -673,7 +673,7 @@ export async function getCollaboratorEarnings(
 
   const creator = await db.creator.findUnique({
     where: { id: creatorId },
-    select: { walletAddress: true, splits: true, updatedAt: true },
+    select: { walletAddress: true, splits: true, splitsUpdatedAt: true },
   });
 
   if (!creator) {
@@ -707,7 +707,7 @@ export async function getCollaboratorEarnings(
     })),
     basis: {
       mode: "current-splits",
-      splitsUpdatedAt: creator.updatedAt.toISOString(),
+      splitsUpdatedAt: creator.splitsUpdatedAt.toISOString(),
       impliedOwnerSplit,
       note:
         "The creator's current split percentages are applied to every indexed " +

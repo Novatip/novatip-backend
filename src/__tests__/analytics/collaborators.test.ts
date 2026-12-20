@@ -35,7 +35,7 @@ const SPLITS_UPDATED_AT = new Date("2026-05-06T07:08:09.010Z");
 let creatorRow: {
   walletAddress: string;
   splits: unknown;
-  updatedAt: Date;
+  splitsUpdatedAt: Date;
 } | null = null;
 
 /** Tip amounts in stroops, as the Tip table would hold them. */
@@ -100,7 +100,7 @@ beforeEach(() => {
       { to: BOB, bps: 3_000 },
       { to: CAROL, bps: 2_000 },
     ],
-    updatedAt: SPLITS_UPDATED_AT,
+    splitsUpdatedAt: SPLITS_UPDATED_AT,
   };
   tips = [];
   lastQuery = null;
@@ -291,7 +291,7 @@ describe("getCollaboratorEarnings", () => {
         { to: ALICE, bps: 5_000 },
         { to: BOB, bps: 5_000 },
       ],
-      updatedAt: SPLITS_UPDATED_AT,
+      splitsUpdatedAt: SPLITS_UPDATED_AT,
     };
 
     const result = await getCollaboratorEarnings(CREATOR_ID);
@@ -325,7 +325,7 @@ describe("getCollaboratorEarnings", () => {
         { to: BOB, bps: 3_333 },
         { to: CAROL, bps: 3_334 },
       ],
-      updatedAt: SPLITS_UPDATED_AT,
+      splitsUpdatedAt: SPLITS_UPDATED_AT,
     };
 
     const result = await getCollaboratorEarnings(CREATOR_ID);
@@ -346,7 +346,7 @@ describe("getCollaboratorEarnings", () => {
         { to: BOB, bps: 3_333 },
         { to: CAROL, bps: 3_334 },
       ],
-      updatedAt: SPLITS_UPDATED_AT,
+      splitsUpdatedAt: SPLITS_UPDATED_AT,
     };
 
     const result = await getCollaboratorEarnings(CREATOR_ID);
@@ -367,7 +367,7 @@ describe("getCollaboratorEarnings", () => {
     creatorRow = {
       walletAddress: OWNER,
       splits: [{ to: ALICE, bps: 2_500 }],
-      updatedAt: SPLITS_UPDATED_AT,
+      splitsUpdatedAt: SPLITS_UPDATED_AT,
     };
 
     const result = await getCollaboratorEarnings(CREATOR_ID);
@@ -396,7 +396,7 @@ describe("getCollaboratorEarnings", () => {
       creatorRow = {
         walletAddress: OWNER,
         splits: [],
-        updatedAt: SPLITS_UPDATED_AT,
+        splitsUpdatedAt: SPLITS_UPDATED_AT,
       };
       tips = [10_000_000n];
     });
@@ -463,7 +463,7 @@ describe("getCollaboratorEarnings", () => {
         { to: ALICE, bps: 6_000 },
         { to: BOB, bps: 6_000 },
       ],
-      updatedAt: SPLITS_UPDATED_AT,
+      splitsUpdatedAt: SPLITS_UPDATED_AT,
     };
     tips = [10_000_000n];
 

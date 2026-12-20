@@ -152,7 +152,56 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
     },
   };
 
-  app.get("/export", exportRouteOptions, exportCsv);
+  // ── CSV export rate limiting with shared bucket ────────────────────────────
+  // All six CSV export aliases must share one rate-limit counter, not create
+  // six independent buckets (one per route). @fastify/rate-limit's per-route
+  // config creates one counter per route, so we use a shared middleware instead.
+
+  const csvExportRateLimitMiddleware = async (
+    request: FastifyRequest,
+    reply: FastifyReply,
+  ) => {
+    const { redis } = await import("../../redis.js");
+    const key = `csv-export-rl:${request.user.sub}`;
+    const max = config.rateLimits.csvExport;
+    const windowMs = 60 * 1000; // 1 minute
+
+    // Using redis directly for shared rate limiting across all routes
+    if (!redis || typeof redis.incr !== "function") {
+      // Redis not available, skip rate limiting (shouldn't happen in production)
+      return;
+    }
+
+    const current = await redis.get(key);
+    const count = current ? parseInt(current, 10) : 0;
+
+    if (count >= max) {
+      return reply.status(429).send(
+        rateLimitErrorResponse(
+          "CSV_EXPORT_RATE_LIMITED",
+          "Too many exports. Try again in a minute.",
+        ),
+      );
+    }
+
+    await redis.incr(key);
+    await redis.expire(key, Math.ceil(windowMs / 1000));
+  };
+
+  const csvExportHandler = async (request: FastifyRequest, reply: FastifyReply) => {
+    // Apply shared rate limiting first
+    await csvExportRateLimitMiddleware(request, reply);
+
+    // If rate limited, the middleware will have sent a 429 response
+    if (reply.sent) {
+      return;
+    }
+
+    // Otherwise, proceed with the export
+    return exportCsv(request, reply);
+  };
+
+  app.get("/export", csvExportHandler);
   for (const alias of [
     "/csv",
     "/recent.csv",
@@ -160,7 +209,7 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
     "/tips.csv",
     "/history.csv",
   ]) {
-    app.get(alias, exportRouteOptions, exportCsv);
+    app.get(alias, csvExportHandler);
   }
 
   // ── GET /collaborators ─────────────────────────────────────────────────────

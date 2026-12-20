@@ -5,6 +5,11 @@
  * should be capped at config.rateLimits.csvExport (5/min by default), while
  * dashboard polling routes like GET /analytics/recent stay on the global
  * budget and do not 429 after 5 requests.
+ *
+ * Also tests that all CSV export aliases (/export, /csv, /recent.csv,
+ * /export.csv, /tips.csv, /history.csv) share one rate-limit bucket, not one
+ * per alias. A caller can hit /export up to the limit, then hit /csv up to the
+ * limit again, reaching 2x the intended ceiling if they're not shared.
  */
 
 import { jest } from "@jest/globals";
@@ -136,5 +141,69 @@ describe("analytics CSV export rate limit", () => {
       url: "/analytics/export",
     });
     expect(exportAfterWindow.statusCode).toBe(200);
+  });
+
+  it("shares one rate-limit bucket across all CSV export aliases", async () => {
+    const csvLimit = config.rateLimits.csvExport;
+    const csvAliases = [
+      "/analytics/export",
+      "/analytics/csv",
+      "/analytics/recent.csv",
+      "/analytics/export.csv",
+      "/analytics/tips.csv",
+      "/analytics/history.csv",
+    ];
+
+    // Alternate between /export and /csv, confirming they share one counter
+    let requestCount = 0;
+    while (requestCount < csvLimit) {
+      // Hit /export
+      let res = await app.inject({
+        method: "GET",
+        url: "/analytics/export",
+      });
+      expect(res.statusCode).toBe(200);
+      requestCount++;
+
+      if (requestCount >= csvLimit) break;
+
+      // Hit /csv with the same creator
+      res = await app.inject({
+        method: "GET",
+        url: "/analytics/csv",
+      });
+      expect(res.statusCode).toBe(200);
+      requestCount++;
+    }
+
+    // Both should now be rate-limited together
+    let exportRes = await app.inject({
+      method: "GET",
+      url: "/analytics/export",
+    });
+    expect(exportRes.statusCode).toBe(429);
+
+    let csvRes = await app.inject({
+      method: "GET",
+      url: "/analytics/csv",
+    });
+    expect(csvRes.statusCode).toBe(429);
+
+    // Confirm all other CSV aliases are also blocked
+    for (const alias of csvAliases.slice(2)) {
+      const res = await app.inject({
+        method: "GET",
+        url: alias,
+      });
+      expect(res.statusCode).toBe(429);
+    }
+
+    // After window expires, bucket is shared — the same limit applies
+    rateLimitRedis.advanceBy(60_000);
+    exportRes = await app.inject({
+      method: "GET",
+      url: "/analytics/export",
+    });
+    expect(exportRes.statusCode).toBe(200);
   });
 });

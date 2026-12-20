@@ -21,6 +21,7 @@ let creatorRow: {
   jarId: string;
   walletAddress: string;
   splits: unknown;
+  splitsUpdatedAt: Date;
   updatedAt: Date;
 };
 
@@ -31,7 +32,10 @@ const update = jest.fn(
   async (args: { data: { splits?: unknown; slug?: string } }) => {
     creatorRow = {
       ...creatorRow,
-      ...(args.data.splits !== undefined && { splits: args.data.splits }),
+      ...(args.data.splits !== undefined && {
+        splits: args.data.splits,
+        splitsUpdatedAt: new Date(),
+      }),
       ...(args.data.slug !== undefined && { slug: args.data.slug }),
       updatedAt: new Date(),
     };
@@ -93,6 +97,7 @@ beforeEach(() => {
     jarId: "jar",
     walletAddress: OWNER,
     splits: [{ to: ALICE, bps: 10_000 }],
+    splitsUpdatedAt: new Date("2026-05-06T07:08:09.010Z"),
     updatedAt: new Date("2026-05-06T07:08:09.010Z"),
   };
 });
@@ -125,5 +130,40 @@ describe("collaborator-earnings cache invalidation", () => {
     expect(cache.has(`analytics:collaborators:${CREATOR_ID}`)).toBe(false);
     const after = await getCollaboratorEarnings(CREATOR_ID);
     expect(after.basis.impliedOwnerSplit).toBe(true);
+  });
+
+  describe("splitsUpdatedAt tracking", () => {
+    it("updates splitsUpdatedAt when splits are changed", async () => {
+      const result1 = await getCollaboratorEarnings(CREATOR_ID);
+      const originalTime = new Date(result1.basis.splitsUpdatedAt);
+
+      // Simulate time passing
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      await updateCreatorSplits(CREATOR_ID, [
+        { to: ALICE, bps: 5_000 },
+        { to: BOB, bps: 5_000 },
+      ]);
+
+      const result2 = await getCollaboratorEarnings(CREATOR_ID);
+      const newTime = new Date(result2.basis.splitsUpdatedAt);
+
+      expect(newTime.getTime()).toBeGreaterThan(originalTime.getTime());
+    });
+
+    it("does not update splitsUpdatedAt when other creator fields change", async () => {
+      const result1 = await getCollaboratorEarnings(CREATOR_ID);
+      const originalSplitsTime = result1.basis.splitsUpdatedAt;
+
+      // Simulate an unrelated update (e.g., enabling webhooks, changing bio)
+      creatorRow = {
+        ...creatorRow,
+        updatedAt: new Date(),
+        // splitsUpdatedAt intentionally NOT changed
+      };
+
+      const result2 = await getCollaboratorEarnings(CREATOR_ID);
+      expect(result2.basis.splitsUpdatedAt).toBe(originalSplitsTime);
+    });
   });
 });
