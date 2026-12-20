@@ -95,11 +95,11 @@ export async function buildServer(
   // ── HTTP request metrics ──────────────────────────────────────────────────
   if (config.metricsEnabled) {
     server.addHook("onRequest", async (request) => {
-      (request as any).startTime = Date.now();
+      request.startTime = Date.now();
     });
 
     server.addHook("onResponse", async (request, reply) => {
-      const startTime = (request as any).startTime;
+      const startTime = request.startTime;
       if (startTime) {
         const durationSeconds = (Date.now() - startTime) / 1000;
         const route = request.routeOptions?.url || "unmatched_route";

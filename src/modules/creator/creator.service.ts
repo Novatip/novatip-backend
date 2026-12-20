@@ -328,11 +328,14 @@ export async function renameSlug(input: RenameSlugInput) {
   // Enforce rename cooldown if configured
   if (config.creators.slugRenameCooldownDays > 0) {
     const lastRelease = await db.releasedSlug.findFirst({
-      where: { previousOwnerId: input.creatorId },
+      where: {
+        previousOwnerId: input.creatorId,
+        NOT: { slug: { startsWith: "user_" } },
+      },
       orderBy: { releasedAt: "desc" },
     });
 
-    if (lastRelease) {
+    if (lastRelease && !PLACEHOLDER_SLUG_REGEX.test(lastRelease.slug)) {
       const cooldownMs =
         config.creators.slugRenameCooldownDays * MILLIS_PER_DAY;
       const nextAllowedAt = new Date(
