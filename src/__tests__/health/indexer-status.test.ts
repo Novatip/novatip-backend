@@ -73,6 +73,23 @@ describe("GET /health/indexer", () => {
     );
   });
 
+  it("clamps gap to zero when the freshly-fetched chain head is behind the cursor", async () => {
+    readCursorMock.mockResolvedValue(150);
+    fetchLatestLedgerMock.mockResolvedValue(123);
+
+    const response = await app.inject({
+      method: "GET",
+      url: "/health/indexer",
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      cursorLedger: 150,
+      chainHead: { status: "known", ledger: 123 },
+      gap: 0,
+    });
+  });
+
   it("returns the cursor and marks the chain head unknown when RPC fails", async () => {
     const rpcError = new Error("RPC unavailable");
     fetchLatestLedgerMock.mockRejectedValue(rpcError);
