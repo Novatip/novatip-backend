@@ -95,13 +95,11 @@ export async function buildServer(
   // ── HTTP request metrics ──────────────────────────────────────────────────
   if (config.metricsEnabled) {
     server.addHook("onRequest", async (request) => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- startTime is an ad-hoc request field
-      (request as any).startTime = Date.now();
+      request.startTime = Date.now();
     });
 
     server.addHook("onResponse", async (request, reply) => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- startTime is an ad-hoc request field
-      const startTime = (request as any).startTime;
+      const startTime = request.startTime;
       if (startTime) {
         const durationSeconds = (Date.now() - startTime) / 1000;
         const route = request.routeOptions?.url || "unmatched_route";

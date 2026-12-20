@@ -30,6 +30,15 @@ npx prisma generate
 PostgreSQL and Redis are needed to run the service. See the README for the
 local setup.
 
+## Lockfile hygiene
+
+`npm ci` installs from the `resolved` URLs recorded in `package-lock.json`.
+If your git config rewrites `https://github.com/` to `git@github.com:` (an
+`insteadOf` rule), regenerating the lockfile can record `git+ssh://` for
+`@novatip/sdk`, which fails without your personal SSH key. Before committing a
+regenerated lockfile, run `grep git+ssh package-lock.json`; it should print
+nothing.
+
 ## Before you push
 
 CI runs exactly these, in this order (see `.github/workflows/ci.yml`), so run

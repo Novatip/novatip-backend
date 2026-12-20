@@ -40,7 +40,11 @@ describe("ClaimBody field trimming", () => {
     });
     creatorId = creator.id;
 
-    token = app.jwt.sign({ sub: creatorId });
+    token = app.jwt.sign({
+      sub: creatorId,
+      wallet: "GTRIM123",
+      slug: "user_trimtest",
+    });
   });
 
   afterEach(async () => {
@@ -99,6 +103,26 @@ describe("ClaimBody field trimming", () => {
     expect(response.statusCode).toBe(201);
     const body = JSON.parse(response.body);
     expect(body.creator.displayName).toBeNull();
+  });
+
+  it("should accept an explicit null displayName and bio on claim", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/creators/claim",
+      headers: {
+        authorization: `Bearer ${token}`,
+      },
+      payload: {
+        slug: "explicit-null",
+        displayName: null,
+        bio: null,
+      },
+    });
+
+    expect(response.statusCode).toBe(201);
+    const body = JSON.parse(response.body);
+    expect(body.creator.displayName).toBeNull();
+    expect(body.creator.bio).toBeNull();
   });
 
   it("should treat whitespace-only bio as null", async () => {

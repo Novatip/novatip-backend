@@ -27,6 +27,19 @@ const PROBE_TIMEOUT_MS = 2_000;
  * accumulating abandoned queries or connections.
  */
 const inFlightProbes = new Map<string, Promise<void>>();
+let inFlightChainHead: Promise<number> | null = null;
+
+function coalesceChainHeadFetch(): Promise<number> {
+  if (!inFlightChainHead) {
+    inFlightChainHead = fetchLatestLedger(
+      config.stellar.rpcUrl,
+      config.stellar.rpcTimeoutMs,
+    ).finally(() => {
+      inFlightChainHead = null;
+    });
+  }
+  return inFlightChainHead;
+}
 
 export interface DependencyStatus {
   status: "up" | "down";
@@ -61,10 +74,7 @@ export async function getIndexerStatus(): Promise<IndexerStatusReport> {
   let latestLedger: number;
 
   try {
-    latestLedger = await fetchLatestLedger(
-      config.stellar.rpcUrl,
-      config.stellar.rpcTimeoutMs,
-    );
+    latestLedger = await coalesceChainHeadFetch();
   } catch (err) {
     healthLogger.warn({ err }, "indexer status could not read chain head");
     return {
