@@ -254,6 +254,8 @@ async function runLoop(options?: IndexerOptions): Promise<void> {
         "poll error",
       );
 
+      let recovered = false;
+
       if (isRetentionWindowError(err)) {
         try {
           const head = await fetchLatestLedger(
@@ -276,6 +278,7 @@ async function runLoop(options?: IndexerOptions): Promise<void> {
             persistedCursor = recovery.cursorLedger;
             updateIndexerCursor(recovery.cursorLedger);
             updateIndexerLag(0);
+            recovered = true;
           }
         } catch (headErr) {
           indexerLogger.warn(
@@ -285,8 +288,12 @@ async function runLoop(options?: IndexerOptions): Promise<void> {
         }
       }
 
+      if (recovered) {
+        consecutiveFailures = 0;
+      }
+
       if (!running) break;
-      await interruptibleSleep(backoffMs);
+      await interruptibleSleep(recovered ? pollIntervalMs : backoffMs);
       continue;
     }
 

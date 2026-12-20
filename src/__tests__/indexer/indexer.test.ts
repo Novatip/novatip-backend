@@ -247,6 +247,53 @@ describe("indexer runLoop / handleEvent wiring (#283)", () => {
     expect(updateCursorMock).toHaveBeenCalledWith(4999);
   });
 
+  it("skips the escalated backoff sleep after a retention-window recovery succeeds (#537)", async () => {
+    jest.useFakeTimers();
+
+    try {
+      // Simulate a large failure count by making the backoff calculation return
+      // its maximum: the stale sleep the loop must skip would be 60s.
+      calculatePollBackoffMock.mockReturnValue(60_000);
+
+      readCursorMock.mockResolvedValue(100); // startLedger = 101
+
+      // First poll reads chain head for the idle check; the recovery then reads
+      // a head far ahead of the stale startLedger so recovery succeeds.
+      fetchLatestLedgerMock
+        .mockResolvedValueOnce(105)
+        .mockResolvedValueOnce(5000);
+
+      let callCount = 0;
+      fetchTipEventsMock.mockImplementation(async () => {
+        callCount++;
+        if (callCount === 1) {
+          throw new Error(
+            "startLedger must be within the ledger range: 4000-5000",
+          );
+        }
+        await stopIndexer();
+        return [];
+      });
+
+      const loopPromise = startIndexer({ pollIntervalMs: 100, pollLimit: 200 });
+
+      // Run the first iteration to completion: idle head read, retention error,
+      // successful recovery. The loop then schedules the post-recovery sleep.
+      await jest.advanceTimersByTimeAsync(1);
+
+      expect(updateCursorMock).toHaveBeenCalledWith(4999);
+
+      // The post-recovery sleep must be the normal poll interval (100ms), not
+      // the injected 60s backoff. Advancing 100ms must start the second poll.
+      await jest.advanceTimersByTimeAsync(100);
+      expect(fetchTipEventsMock).toHaveBeenCalledTimes(2);
+
+      await loopPromise;
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("does not advance startLedger on transient RPC errors (#282)", async () => {
     readCursorMock.mockResolvedValue(100);
     fetchLatestLedgerMock.mockResolvedValue(5000);
