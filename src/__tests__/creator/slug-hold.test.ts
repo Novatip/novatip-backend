@@ -63,6 +63,7 @@ interface FakeReleaseRow {
 
 let creators = new Map<string, FakeCreatorRow>();
 let releases = new Map<string, FakeReleaseRow>();
+const revokedCreatorIds = new Set<string>();
 
 const creatorFindUniqueMock = jest.fn(
   async (args: { where: { id?: string; slug?: string } }) => {
@@ -119,9 +120,14 @@ jest.unstable_mockModule("../../db.js", () => ({
 }));
 
 jest.unstable_mockModule("../../redis.js", () => ({
+  redis: null,
   cacheInvalidate: jest.fn(async () => undefined),
   cacheGet: jest.fn(async () => null),
   cacheSet: jest.fn(async () => undefined),
+  areCreatorTokensRevoked: jest.fn(async (creatorId: string) =>
+    revokedCreatorIds.has(creatorId),
+  ),
+  cacheInvalidatePrefix: jest.fn(async () => undefined),
   revokeCreatorTokens: jest.fn(async () => undefined),
   disconnectRedis: async (): Promise<void> => undefined,
 }));
@@ -144,6 +150,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   creators = new Map();
   releases = new Map();
+  revokedCreatorIds.clear();
   creators.set(ALICE, {
     id: ALICE,
     slug: "alice",
@@ -469,6 +476,25 @@ describe("GET /check/:slug with a hold in place", () => {
     });
 
     expect(res.json()).toEqual({ slug: "oldslug", available: true });
+  });
+
+  test("treats a deleted previous owner's revoked token as anonymous", async () => {
+    creators.delete(ALICE);
+    revokedCreatorIds.add(ALICE);
+    const token = app.jwt.sign({ sub: ALICE, wallet: WALLET, slug: "alice" });
+    const anonymousRes = await app.inject({
+      method: "GET",
+      url: "/check/oldslug",
+    });
+    const revokedRes = await app.inject({
+      method: "GET",
+      url: "/check/oldslug",
+      headers: { authorization: `Bearer ${token}` },
+    });
+
+    expect(revokedRes.statusCode).toBe(200);
+    expect(revokedRes.json()).toEqual(anonymousRes.json());
+    expect(revokedRes.json()).toEqual({ slug: "oldslug", available: false });
   });
 
   test("does not grant the hold exemption for an email-verification token", async () => {
