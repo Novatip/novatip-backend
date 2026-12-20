@@ -40,7 +40,11 @@ describe("ClaimBody field trimming", () => {
     });
     creatorId = creator.id;
 
-    token = app.jwt.sign({ sub: creatorId });
+    token = app.jwt.sign({
+      sub: creatorId,
+      wallet: "GTRIM123",
+      slug: "user_trimtest",
+    });
   });
 
   afterEach(async () => {

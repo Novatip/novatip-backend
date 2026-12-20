@@ -30,6 +30,7 @@ interface Row {
   fromAddress: string;
   amount: string;
   message: string;
+  messageHidden: boolean;
   ledgerAt: Date;
   creatorId: string;
 }
@@ -43,6 +44,7 @@ function makeRow(n: number, ledgerAtMs: number): Row {
     fromAddress: `GSENDER${n}`,
     amount: String(n * 1_000_000),
     message: `tip ${n}`,
+    messageHidden: false,
     ledgerAt: new Date(ledgerAtMs),
     creatorId: CREATOR_ID,
   };
