@@ -40,6 +40,7 @@ export function redactUrl(url: string | undefined): string | undefined {
   return `${pathname}?${sanitized.join("&")}`;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- pino and Fastify pass differently shaped request objects
 function serializeReq(req: any): any {
   if (!req || typeof req !== "object") return req;
   const base =
@@ -57,26 +58,6 @@ function serializeReq(req: any): any {
 
   if (base && typeof base.url === "string") {
     base.url = redactUrl(base.url);
-  }
-
-  if (base && base.query && typeof base.query === "object") {
-    const q: Record<string, unknown> = { ...base.query };
-    for (const key of Object.keys(q)) {
-      const lowerKey = key.toLowerCase();
-      if (
-        lowerKey === "token" ||
-        lowerKey.includes("token") ||
-        lowerKey.includes("secret") ||
-        lowerKey === "key" ||
-        lowerKey === "code" ||
-        lowerKey === "password" ||
-        lowerKey === "signature" ||
-        lowerKey === "access_token"
-      ) {
-        q[key] = "[Redacted]";
-      }
-    }
-    base.query = q;
   }
 
   return base;

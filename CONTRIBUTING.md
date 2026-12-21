@@ -30,6 +30,15 @@ npx prisma generate
 PostgreSQL and Redis are needed to run the service. See the README for the
 local setup.
 
+## Lockfile hygiene
+
+`npm ci` installs from the `resolved` URLs recorded in `package-lock.json`.
+If your git config rewrites `https://github.com/` to `git@github.com:` (an
+`insteadOf` rule), regenerating the lockfile can record `git+ssh://` for
+`@novatip/sdk`, which fails without your personal SSH key. Before committing a
+regenerated lockfile, run `grep git+ssh package-lock.json`; it should print
+nothing.
+
 ## Before you push
 
 CI runs exactly these, in this order (see `.github/workflows/ci.yml`), so run
@@ -80,6 +89,13 @@ change has no migration, or a migration was hand-edited and no longer
 matches `schema.prisma` — fix it before pushing, since `prisma migrate
 deploy` would otherwise drift from the schema at deploy time. If you changed
 `prisma/schema.prisma`, add the migration with `npm run db:migrate`.
+
+## Workflow files
+
+A duplicate mapping key in `.github/workflows/ci.yml` (for example two
+`services:` keys under one job) makes GitHub reject the whole workflow, so CI
+never runs. Run `npm run check:workflow-keys` after any merge that touches
+that file; it exits non-zero when a key is repeated at the same level.
 
 ## Opening a pull request
 
