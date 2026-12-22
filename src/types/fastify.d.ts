@@ -36,12 +36,18 @@ declare module "@fastify/jwt" {
           email: string;
           purpose: "creator-email-verification";
         };
-    user: {
-      sub: string;
-      wallet: string;
-      slug: string;
-      email?: string;
-      purpose?: "creator-email-verification";
-    };
+    user:
+      | {
+          sub: string;
+          wallet: string;
+          slug: string;
+          email?: string;
+          purpose?: "creator-email-verification";
+        }
+      | {
+          sub: string;
+          email: string;
+          purpose: "creator-email-verification";
+        };
   }
 }
