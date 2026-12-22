@@ -60,6 +60,7 @@ const sendEmailVerificationEmailMock = jest.fn(
     _account: { slug: string; displayName: string | null },
   ) => undefined,
 );
+const emailCooldowns = new Set<string>();
 
 jest.unstable_mockModule("../../db.js", () => ({
   db: {
@@ -73,10 +74,17 @@ jest.unstable_mockModule("../../db.js", () => ({
   disconnectDb: async (): Promise<void> => undefined,
 }));
 jest.unstable_mockModule("../../redis.js", () => ({
+  redis: undefined,
   areCreatorTokensRevoked: jest.fn(async () => false),
   cacheInvalidate: jest.fn(async () => undefined),
+  cacheInvalidatePrefix: jest.fn(async () => undefined),
   cacheGet: jest.fn(async () => null),
   cacheSet: jest.fn(async () => undefined),
+  cacheSetIfAbsent: jest.fn(async (key: string) => {
+    if (emailCooldowns.has(key)) return false;
+    emailCooldowns.add(key);
+    return true;
+  }),
   revokeCreatorTokens: jest.fn(async () => undefined),
 }));
 jest.unstable_mockModule(
@@ -89,9 +97,6 @@ jest.unstable_mockModule(
 const { creatorRoutes } = await import(
   "../../modules/creator/creator.routes.js"
 );
-const { resetEmailVerificationCooldown } = await import(
-  "../../modules/creator/creator.service.js"
-);
 const { authenticate } = await import("../../modules/auth/authenticate.js");
 
 describe("creator email verification", () => {
@@ -99,7 +104,7 @@ describe("creator email verification", () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
-    resetEmailVerificationCooldown();
+    emailCooldowns.clear();
     Object.assign(creator, {
       email: null,
       emailVerifiedAt: null,
@@ -158,6 +163,18 @@ describe("creator email verification", () => {
     expect(sendEmailVerificationEmailMock).toHaveBeenCalledTimes(1);
 
     const res2 = await updateEmail(email);
+    expect(res2.statusCode).toBe(200);
+    expect(sendEmailVerificationEmailMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends only one email for concurrent PATCH /me requests", async () => {
+    const email = "alice@example.com";
+    const [res1, res2] = await Promise.all([
+      updateEmail(email),
+      updateEmail(email),
+    ]);
+
+    expect(res1.statusCode).toBe(200);
     expect(res2.statusCode).toBe(200);
     expect(sendEmailVerificationEmailMock).toHaveBeenCalledTimes(1);
   });

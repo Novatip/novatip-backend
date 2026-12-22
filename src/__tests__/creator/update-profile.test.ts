@@ -80,9 +80,12 @@ jest.unstable_mockModule("../../modules/notifications/email.service.js", () => (
 }));
 
 jest.unstable_mockModule("../../redis.js", () => ({
+  redis: undefined,
   cacheInvalidate: jest.fn(async () => undefined),
+  cacheInvalidatePrefix: jest.fn(async () => undefined),
   cacheGet: jest.fn(async () => null),
   cacheSet: jest.fn(async () => undefined),
+  cacheSetIfAbsent: jest.fn(async () => true),
   revokeCreatorTokens: jest.fn(async () => undefined),
   disconnectRedis: async (): Promise<void> => undefined,
 }));

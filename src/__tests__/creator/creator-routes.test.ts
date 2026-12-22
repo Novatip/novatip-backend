@@ -67,8 +67,7 @@ jest.unstable_mockModule("../../modules/creator/creator.service.js", () => ({
   updateCreatorSplits: updateCreatorSplitsMock,
   isSlugAvailable: jest.fn(),
   deleteCreator: deleteCreatorMock,
-  isEmailVerificationInCooldown: jest.fn(async () => false),
-  recordEmailVerificationCooldown: jest.fn(async () => undefined),
+  claimEmailVerificationCooldown: jest.fn(async () => true),
   PROFILE_CACHE_TTL,
 }));
 
@@ -89,7 +88,9 @@ jest.unstable_mockModule(
 );
 
 jest.unstable_mockModule("../../redis.js", () => ({
+  redis: undefined,
   cacheInvalidate: jest.fn(async () => undefined),
+  cacheInvalidatePrefix: jest.fn(async () => undefined),
   cacheGet: jest.fn(async () => null),
   cacheSet: jest.fn(async () => undefined),
   revokeCreatorTokens: jest.fn(async () => undefined),
