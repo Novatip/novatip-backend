@@ -12,6 +12,7 @@ import { db } from "../../db.js";
 import { config } from "../../config.js";
 import { logger } from "../../utils/logger.js";
 import { escapeHtml } from "../../utils/html.js";
+import { recordTipEmailDelivery } from "../metrics/metrics.service.js";
 import { unsubscribeToken } from "./unsubscribe-token.js";
 
 const emailLogger = logger.child({ component: "notifications:email" });
@@ -52,26 +53,35 @@ interface TipEmailCreator {
 
 async function deliverEmail(
   creator: TipEmailCreator & { email: string },
+  deliveryType: "individual" | "digest",
   subject: string,
   text: string,
   html: string,
 ): Promise<boolean> {
-  const { Resend } = await import("resend");
-  const resend = new Resend(config.resend.apiKey);
-  const { error } = await resend.emails.send({
-    from: config.resend.from,
-    to: [creator.email],
-    subject,
-    text,
-    html,
-    headers: unsubscribeHeaders(creator.id),
-  });
+  try {
+    const { Resend } = await import("resend");
+    const resend = new Resend(config.resend.apiKey);
+    const { error } = await resend.emails.send({
+      from: config.resend.from,
+      to: [creator.email],
+      subject,
+      text,
+      html,
+      headers: unsubscribeHeaders(creator.id),
+    });
 
-  if (error) {
-    emailLogger.error({ err: error }, "Resend rejected the email");
-    return false;
+    if (error) {
+      recordTipEmailDelivery(deliveryType, "failure");
+      emailLogger.error({ err: error }, "Resend rejected the email");
+      return false;
+    }
+
+    recordTipEmailDelivery(deliveryType, "success");
+    return true;
+  } catch (err) {
+    recordTipEmailDelivery(deliveryType, "failure");
+    throw err;
   }
-  return true;
 }
 
 function tipPayload(event: TipEvent) {
@@ -241,6 +251,7 @@ export async function sendTipNotification(event: TipEvent): Promise<void> {
     const content = tipEmailContent(creator, event);
     const delivered = await deliverEmail(
       { ...creator, email: creator.email },
+      "individual",
       content.subject,
       content.text,
       content.html,
@@ -358,6 +369,7 @@ export async function sendPendingTipDigests(
 
       const delivered = await deliverEmail(
         { ...creator, email: creator.email },
+        "digest",
         subject,
         text,
         html,

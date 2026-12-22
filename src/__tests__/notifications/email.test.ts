@@ -18,6 +18,9 @@ process.env["RESEND_API_KEY"] = "re_test_key";
 process.env["APP_BASE_URL"] = "https://app.novatip.xyz";
 process.env["EMAIL_MAX_PER_CREATOR_PER_HOUR"] = "2";
 
+const { tipEmailDeliveriesCounter } =
+  await import("../../modules/metrics/metrics.service.js");
+
 type SendPayload = {
   from: string;
   to: string[];
@@ -86,6 +89,7 @@ describe("sendTipNotification", () => {
     mockDb.notification.update.mockResolvedValue({});
     mockDb.notification.findMany.mockResolvedValue([]);
     mockDb.notification.updateMany.mockResolvedValue({ count: 0 });
+    tipEmailDeliveriesCounter.reset();
   });
 
   const tipEvent: TipEvent = {
@@ -390,6 +394,20 @@ describe("sendTipNotification", () => {
     await sendTipNotification(tipEvent);
     expect(mockDb.notification.create).toHaveBeenCalledTimes(1);
     expect(mockDb.notification.update).not.toHaveBeenCalled();
+
+    const { values } = await tipEmailDeliveriesCounter.get();
+    expect(values).toEqual(
+      expect.arrayContaining([
+        {
+          labels: { delivery_type: "individual", outcome: "success" },
+          value: 1,
+        },
+        {
+          labels: { delivery_type: "individual", outcome: "failure" },
+          value: 1,
+        },
+      ]),
+    );
   });
 
   it("queues a tip without sending an individual email after the cap", async () => {
@@ -462,6 +480,42 @@ describe("sendTipNotification", () => {
         sentAt: null,
       },
       data: { sentAt: new Date("2026-10-20T12:05:00.000Z") },
+    });
+    const { values } = await tipEmailDeliveriesCounter.get();
+    expect(values).toContainEqual({
+      labels: { delivery_type: "digest", outcome: "success" },
+      value: 1,
+    });
+  });
+
+  it("counts a rejected digest delivery as a failure", async () => {
+    mockDb.creator.findUnique.mockResolvedValue({
+      id: "creator_1",
+      slug: "alice",
+      displayName: "Alice",
+      email: "alice@example.com",
+      emailEnabled: true,
+      emailVerifiedAt: new Date(),
+    });
+    mockDb.notification.findMany.mockResolvedValue([
+      {
+        id: "notice_1",
+        creatorId: "creator_1",
+        createdAt: new Date("2026-10-20T11:10:00.000Z"),
+        payload: { amount: "50000000" },
+      },
+    ]);
+    mockSend.mockResolvedValueOnce({ error: new Error("Resend rate limit") });
+
+    const sent = await sendPendingTipDigests(
+      new Date("2026-10-20T12:05:00.000Z"),
+    );
+
+    expect(sent).toBe(0);
+    const { values } = await tipEmailDeliveriesCounter.get();
+    expect(values).toContainEqual({
+      labels: { delivery_type: "digest", outcome: "failure" },
+      value: 1,
     });
   });
 
