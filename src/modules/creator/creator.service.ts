@@ -40,6 +40,8 @@ export { RESERVED_SLUGS } from "./reserved-slugs.js";
  * deciding which creators are still unclaimed sign-in placeholders.
  */
 export const PLACEHOLDER_SLUG_REGEX = /^user_[0-9a-f]{8}$/;
+/** The literal prefix PLACEHOLDER_SLUG_REGEX matches, for startsWith queries. */
+export const PLACEHOLDER_SLUG_PREFIX = "user_";
 /**
  * How long a public profile stays in the Redis cache. Exported so the
  * resolver's Cache-Control max-age matches it — a browser or CDN holding a
@@ -87,8 +89,9 @@ export interface ClaimSlugInput {
    * caught rather than silently overridden.
    */
   jarId?: string | undefined;
-  displayName?: string | undefined;
-  bio?: string | undefined;
+  /** null clears the field, matching UpdateProfileBody. */
+  displayName?: string | null | undefined;
+  bio?: string | null | undefined;
   splits?: Array<{ to: string; bps: number }> | undefined;
 }
 
@@ -329,11 +332,14 @@ export async function renameSlug(input: RenameSlugInput) {
   // Enforce rename cooldown if configured
   if (config.creators.slugRenameCooldownDays > 0) {
     const lastRelease = await db.releasedSlug.findFirst({
-      where: { previousOwnerId: input.creatorId },
+      where: {
+        previousOwnerId: input.creatorId,
+        NOT: { slug: { startsWith: "user_" } },
+      },
       orderBy: { releasedAt: "desc" },
     });
 
-    if (lastRelease) {
+    if (lastRelease && !PLACEHOLDER_SLUG_REGEX.test(lastRelease.slug)) {
       const cooldownMs =
         config.creators.slugRenameCooldownDays * MILLIS_PER_DAY;
       const nextAllowedAt = new Date(

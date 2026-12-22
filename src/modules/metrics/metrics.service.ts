@@ -1,7 +1,12 @@
-import { Registry, Counter, Gauge, Histogram } from "prom-client";
+import { Registry, Counter, Gauge, Histogram, collectDefaultMetrics } from "prom-client";
+import { config } from "../../config.js";
 
 // Create a registry for all metrics
 export const register = new Registry();
+
+if (config.metricsEnabled) {
+  collectDefaultMetrics({ register });
+}
 
 // Indexer metrics
 export const indexerCursorGauge = new Gauge({

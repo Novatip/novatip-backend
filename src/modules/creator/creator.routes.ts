@@ -37,6 +37,7 @@ import {
 } from "../../utils/validation.js";
 import { CreatorSplitsSchema } from "./creator-splits.schema.js";
 import { registerDedicatedRateLimit } from "../../utils/rate-limit.js";
+import { getCreatorTokenResult } from "../auth/authenticate.js";
 
 const RenameSlugBody = z.object({
   slug: z.string().min(3).max(32),
@@ -113,15 +114,9 @@ export const creatorRoutes: FastifyPluginAsync = async (app) => {
     // is held for its previous owner, and only a token proves the caller is
     // that owner. No token, or an invalid one, simply reads as anonymous —
     // claim and rename still enforce the hold server-side either way.
-    let viewerId: string | undefined;
-    try {
-      await request.jwtVerify();
-      if (request.user.purpose === undefined) {
-        viewerId = request.user.sub;
-      }
-    } catch {
-      // Unauthenticated callers get the hold applied to everyone.
-    }
+    const tokenResult = await getCreatorTokenResult(request);
+    const viewerId =
+      tokenResult.reason === undefined ? tokenResult.creatorId : undefined;
 
     const available = await isSlugAvailable(slug, viewerId);
     return reply.send({ slug, available });
@@ -177,7 +172,7 @@ export const creatorRoutes: FastifyPluginAsync = async (app) => {
             creator.id,
             body.data.email,
           );
-          if (claimedCooldown) {
+          if (!inCooldown) {
             const token = app.jwt.sign(
               {
                 sub: creator.id,
@@ -191,11 +186,22 @@ export const creatorRoutes: FastifyPluginAsync = async (app) => {
               config.apiBaseUrl,
             );
             confirmationUrl.searchParams.set("token", token);
-            await sendEmailVerificationEmail(
-              body.data.email,
-              confirmationUrl.toString(),
-              { slug: creator.slug, displayName: creator.displayName },
-            );
+            try {
+              await sendEmailVerificationEmail(
+                body.data.email,
+                confirmationUrl.toString(),
+                { slug: creator.slug, displayName: creator.displayName },
+              );
+              await recordEmailVerificationCooldown(
+                creator.id,
+                body.data.email,
+              );
+            } catch (err) {
+              request.log.warn(
+                { err, creatorId: creator.id },
+                "Failed to send creator verification email",
+              );
+            }
           }
         }
 

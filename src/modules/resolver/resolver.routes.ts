@@ -55,8 +55,8 @@ export const resolverRoutes: FastifyPluginAsync = async (app) => {
     return reply.send({
       creator,
       tipUrl: `${config.appBaseUrl}/${slug}`,
-      qrSvgUrl: `/api/v1/qr/${slug}`,
-      qrPngUrl: `/api/v1/qr/${slug}/png`,
+      qrSvgUrl: `${config.apiBaseUrl}/api/v1/qr/${slug}`,
+      qrPngUrl: `${config.apiBaseUrl}/api/v1/qr/${slug}/png`,
     });
   });
 };

@@ -102,8 +102,13 @@ jest.unstable_mockModule("../../db.js", () => ({
 }));
 
 const { config } = await import("../../config.js");
-const { prunePlaceholderCreators, retentionEnabled, cutoffFor } =
-  await import("../../modules/creator/placeholder-retention.js");
+const {
+  prunePlaceholderCreators,
+  retentionEnabled,
+  cutoffFor,
+  startPlaceholderCreatorPruner,
+  stopPlaceholderCreatorPruner,
+} = await import("../../modules/creator/placeholder-retention.js");
 
 const NOW = new Date("2026-06-01T00:00:00.000Z");
 const RETENTION_DAYS = config.creators.placeholderRetentionDays;
@@ -310,11 +315,6 @@ describe("cutoffFor", () => {
 });
 
 describe("Scheduler functions", () => {
-  const {
-    startPlaceholderCreatorPruner,
-    stopPlaceholderCreatorPruner,
-  } = await import("../../modules/creator/placeholder-retention.js");
-
   // Mock logger to avoid console noise in tests
   jest.unstable_mockModule("../../utils/logger.js", () => ({
     logger: {

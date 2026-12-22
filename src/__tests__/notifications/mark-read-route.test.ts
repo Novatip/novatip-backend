@@ -41,7 +41,11 @@ describe("POST /notifications/read", () => {
       },
     });
     creatorId = creator.id;
-    token = app.jwt.sign({ sub: creatorId });
+    token = app.jwt.sign({
+      sub: creatorId,
+      wallet: "GMARKREAD1",
+      slug: "markreadtest",
+    });
 
     const otherCreator = await db.creator.create({
       data: {
@@ -51,7 +55,11 @@ describe("POST /notifications/read", () => {
       },
     });
     otherCreatorId = otherCreator.id;
-    otherToken = app.jwt.sign({ sub: otherCreatorId });
+    otherToken = app.jwt.sign({
+      sub: otherCreatorId,
+      wallet: "GMARKREAD2",
+      slug: "othermarkread",
+    });
 
     // Create test notifications
     const n1 = await db.notification.create({
