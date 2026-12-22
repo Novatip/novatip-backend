@@ -165,7 +165,9 @@ describe("sendTipNotification", () => {
       "List-Unsubscribe=One-Click",
     );
     expect(payload.text).toContain("/notifications/unsubscribe?creator=creator_1&token=");
-    expect(payload.html).toContain("/notifications/unsubscribe?creator=creator_1&token=");
+    expect(payload.html).toContain(
+      "/notifications/unsubscribe?creator=creator_1&amp;token=",
+    );
   });
 
   it("escapes tip messages and display names containing angle brackets and quotes in HTML", async () => {
@@ -241,7 +243,7 @@ describe("sendTipNotification", () => {
       await sendTipNotification(tipEvent);
 
       expect(mockSend).not.toHaveBeenCalled();
-      expect(mockDb.notification.create).not.toHaveBeenCalled();
+      expect(mockDb.notification.create).toHaveBeenCalledTimes(1);
       expect(mockDb.notification.update).not.toHaveBeenCalled();
     } finally {
       (config.resend as { apiKey?: string | undefined }).apiKey = originalKey;
@@ -254,7 +256,7 @@ describe("sendTipNotification", () => {
     await sendTipNotification(tipEvent);
 
     expect(mockSend).not.toHaveBeenCalled();
-    expect(mockDb.notification.create).toHaveBeenCalledTimes(1);
+    expect(mockDb.notification.create).not.toHaveBeenCalled();
     expect(mockDb.notification.update).not.toHaveBeenCalled();
   });
 
@@ -286,21 +288,21 @@ describe("sendTipNotification", () => {
       emailVerifiedAt: new Date(),
     });
 
-    it("does not email an unverified address", async () => {
-      mockDb.creator.findUnique.mockResolvedValue({
-        id: "creator_1",
-        slug: "alice",
-        displayName: "Alice",
-        email: "unverified@example.com",
-        emailEnabled: true,
-        emailVerifiedAt: null,
-      });
+    await sendTipNotification(tipEvent);
 
-      await sendTipNotification(tipEvent);
+    expect(mockSend).not.toHaveBeenCalled();
+    expect(mockDb.notification.create).toHaveBeenCalledTimes(1);
+    expect(mockDb.notification.update).not.toHaveBeenCalled();
+  });
 
-      expect(mockSend).not.toHaveBeenCalled();
-      expect(mockDb.notification.create).toHaveBeenCalledTimes(1);
-      expect(mockDb.notification.update).not.toHaveBeenCalled();
+  it("does not email an unverified address", async () => {
+    mockDb.creator.findUnique.mockResolvedValue({
+      id: "creator_1",
+      slug: "alice",
+      displayName: "Alice",
+      email: "unverified@example.com",
+      emailEnabled: true,
+      emailVerifiedAt: null,
     });
 
     await sendTipNotification(tipEvent);
@@ -347,7 +349,6 @@ describe("sendTipNotification", () => {
     expect(mockDb.notification.update).toHaveBeenCalledTimes(1);
   });
 
-  it("records individual notification rows and marks successful sends", async () => {
   it("records every tip and sets sentAt only after a successful send", async () => {
     mockDb.creator.findUnique.mockResolvedValue({
       id: "creator_1",
@@ -565,7 +566,7 @@ describe("sendEmailVerificationEmail", () => {
 
     expect(payload?.text).toContain("Alice");
     expect(payload?.text).toContain("@alice");
-    expect(payload?.text.toLowerCase()).toContain("if you didn't request this");
+    expect(payload?.text?.toLowerCase()).toContain("if you didn't request this");
     expect(payload?.html).toContain("Alice");
     expect(payload?.html).toContain("@alice");
     expect(payload?.html?.toLowerCase()).toContain("if you didn't request this");
