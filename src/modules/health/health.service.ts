@@ -88,7 +88,7 @@ export async function getIndexerStatus(): Promise<IndexerStatusReport> {
   return {
     cursorLedger,
     chainHead: { status: "known", ledger: latestLedger },
-    gap: latestLedger - cursorLedger,
+    gap: Math.max(0, latestLedger - cursorLedger),
     ...pollStatus,
   };
 }

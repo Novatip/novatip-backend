@@ -20,11 +20,11 @@ jest.unstable_mockModule("../../modules/health/health.service.js", () => ({
     },
   })),
   getIndexerStatus: jest.fn(async () => ({
-    status: "ok",
-    lastLedger: 100,
-    latestLedger: 100,
-    lagLedgers: 0,
-    lastUpdatedAt: new Date().toISOString(),
+    cursorLedger: 100,
+    chainHead: { status: "known", ledger: 100 },
+    gap: 0,
+    lastSuccessfulPollAt: new Date().toISOString(),
+    lastError: null,
   })),
 }));
 
