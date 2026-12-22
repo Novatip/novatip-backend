@@ -332,13 +332,13 @@ describeIf("Analytics Postgres Integration", () => {
         {
           to: recipient1,
           bps: 5000,
-          sharePercent: 50,
+          sharePercent: "50.00",
           totalEarnedRaw: "7500000",
         },
         {
           to: recipient2,
           bps: 3000,
-          sharePercent: 30,
+          sharePercent: "30.00",
           totalEarnedRaw: "4500000",
         },
       ]);

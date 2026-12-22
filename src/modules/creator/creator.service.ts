@@ -595,7 +595,10 @@ export async function updateCreatorSplits(
   try {
     creator = await db.creator.update({
       where: { id: creatorId },
-      data: { splits },
+      data: {
+        splits,
+        splitsUpdatedAt: new Date(),
+      },
     });
   } catch (err) {
     throw toCreatorNotFound(err);

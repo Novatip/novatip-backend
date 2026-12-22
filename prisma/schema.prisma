@@ -45,6 +45,9 @@ model Creator {
   jarId       String   @unique
   /// JSON array of Split objects [{ to, bps }]
   splits      Json     @default("[]")
+  /// When the splits were last changed (separately from general updatedAt,
+  /// so toggling webhookEnabled or verifying email doesn't impliy a split change)
+  splitsUpdatedAt DateTime @default(now())
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
