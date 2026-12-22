@@ -81,6 +81,16 @@ describe("OpenAPI route", () => {
     ).toBeUndefined();
   });
 
+  it("documents the auth verification message length bounds", () => {
+    expect(
+      openApiSpecification.components.schemas.VerifyRequest.properties.message,
+    ).toEqual({
+      type: "string",
+      minLength: 1,
+      maxLength: 2048,
+    });
+  });
+
   it("documents the PNG QR width bounds and default", () => {
     const widthParameter = openApiSpecification.paths[
       "/qr/{slug}/png"
