@@ -5,6 +5,8 @@
  * - A poll iteration with events completes without triggering error backoff or error logs
  * - novatip_tips_indexed_total increments only for newly-persisted tips
  * - novatip_indexer_cursor_ledger and novatip_indexer_lag_ledgers are updated
+ * - novatip_indexer_last_successful_poll_timestamp is rewritten on every
+ *   successful poll rather than sitting at the Gauge default
  */
 
 import { jest } from "@jest/globals";
@@ -119,6 +121,9 @@ describe("indexer metrics wiring (#313)", () => {
     calculatePollBackoffMock.mockClear();
     errorLogMock.mockClear();
     tipsIndexedCounter.reset();
+    // A Gauge reports 0 until something sets it; resetting here proves any
+    // value read later in a test came from that test's polls.
+    indexerLastPollGauge.set(0);
   });
 
   afterEach(async () => {
@@ -151,6 +156,53 @@ describe("indexer metrics wiring (#313)", () => {
 
     const lastPollMetric = await indexerLastPollGauge.get();
     expect(lastPollMetric.values[0]?.value).toBeGreaterThan(0);
+  });
+
+  test("novatip_indexer_last_successful_poll_timestamp updates on every successful poll", async () => {
+    fetchTipEventsMock.mockResolvedValueOnce([
+      makeTipEvent(125, "tx-poll-1"),
+    ]);
+    fetchTipEventsMock.mockResolvedValueOnce([
+      makeTipEvent(126, "tx-poll-2"),
+    ]);
+    fetchTipEventsMock.mockResolvedValue([]);
+
+    const readGauge = async (): Promise<number> =>
+      (await indexerLastPollGauge.get()).values[0]?.value ?? 0;
+
+    // Bounded async poll: the loop sets the gauge just after updateCursor(),
+    // so the read may race the write by a tick.
+    const waitForGaugeAtLeast = async (floor: number): Promise<number> => {
+      const deadline = Date.now() + 2_000;
+      let value = await readGauge();
+      while (value < floor && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 5));
+        value = await readGauge();
+      }
+      return value;
+    };
+
+    const loopPromise = startIndexer({ pollIntervalMs: 5, pollLimit: 200 });
+
+    await waitUntil(() => updateCursorMock.mock.calls.length >= 1);
+    const firstPollFloor = Date.now() / 1000 - 5;
+    const afterFirstPoll = await waitForGaugeAtLeast(firstPollFloor);
+
+    // Fresh, not the reset default or a stale scrape-time value.
+    expect(afterFirstPoll).toBeGreaterThan(0);
+    expect(afterFirstPoll).toBeGreaterThanOrEqual(firstPollFloor);
+
+    const secondPollFloor = Date.now() / 1000 - 2;
+    await waitUntil(() => updateCursorMock.mock.calls.length >= 2);
+    // The second successful poll rewrites the gauge after this point in time.
+    const afterSecondPoll = await waitForGaugeAtLeast(secondPollFloor);
+
+    expect(afterSecondPoll).toBeGreaterThanOrEqual(afterFirstPoll);
+    expect(updateCursorMock).toHaveBeenNthCalledWith(1, 125);
+    expect(updateCursorMock).toHaveBeenNthCalledWith(2, 126);
+
+    await stopIndexer();
+    await loopPromise;
   });
 
   test("handleEvent increments tips-indexed for a new tip without throwing", async () => {
