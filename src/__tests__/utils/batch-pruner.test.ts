@@ -24,7 +24,7 @@ describe("batch-pruner constants and cutoff", () => {
 
 describe("createBatchPruner scheduler loop", () => {
   let mockLogger: {
-    info: jest.MockedFunction<BatchPrunerLogger["info"]>;
+    info: jest.MockedFunction<(...args: unknown[]) => void>;
     error: jest.MockedFunction<BatchPrunerLogger["error"]>;
   };
 
@@ -175,5 +175,133 @@ describe("createBatchPruner scheduler loop", () => {
 
     await jest.advanceTimersByTimeAsync(10_000);
     expect(pruneFn).not.toHaveBeenCalled();
+  });
+
+  it("logs an error instead of silently reporting zero when result has no deleted field and getTotalDeleted is omitted", async () => {
+    const pruneFn = jest.fn(async () => ({ removed: 5, truncated: false }));
+
+    // @ts-expect-error -- non-standard result shape must require getTotalDeleted
+    const pruner = createBatchPruner({
+      logger: mockLogger,
+      name: "custom entity",
+      description: "custom entities",
+      retentionEnabled: () => true,
+      disabledMessage: "retention disabled",
+      firstRunDelayMs: 500,
+      getIntervalMs: () => 60_000,
+      runPrune: pruneFn,
+    });
+
+    pruner.start();
+    await jest.advanceTimersByTimeAsync(500);
+
+    expect(pruneFn).toHaveBeenCalledTimes(1);
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      {
+        err: expect.objectContaining({
+          message:
+            'batch pruner "custom entity" returned no numeric "deleted" field and no getTotalDeleted callback was provided',
+        }),
+      },
+      "custom entity prune failed",
+    );
+    expect(mockLogger.info).toHaveBeenCalledTimes(1);
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      {},
+      "starting custom entity pruner",
+    );
+
+    // Still reschedules after the error
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(pruneFn).toHaveBeenCalledTimes(2);
+
+    await pruner.stop();
+  });
+
+  it("logs an error when deleted field is non-numeric or non-finite and getTotalDeleted is omitted", async () => {
+    const pruneFn = jest.fn(async () => ({
+      deleted: Number.NaN,
+      truncated: false,
+    }));
+
+    const pruner = createBatchPruner({
+      logger: mockLogger,
+      name: "nan entity",
+      retentionEnabled: () => true,
+      disabledMessage: "retention disabled",
+      firstRunDelayMs: 500,
+      getIntervalMs: () => 60_000,
+      runPrune: pruneFn,
+    });
+
+    pruner.start();
+    await jest.advanceTimersByTimeAsync(500);
+
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      {
+        err: expect.objectContaining({
+          message:
+            'batch pruner "nan entity" returned no numeric "deleted" field and no getTotalDeleted callback was provided',
+        }),
+      },
+      "nan entity prune failed",
+    );
+    expect(mockLogger.info).toHaveBeenCalledTimes(1);
+
+    await pruner.stop();
+  });
+
+  it("stays quiet without error when deleted is legitimately 0 and getTotalDeleted is omitted", async () => {
+    const pruneFn = jest.fn(async () => ({ deleted: 0, truncated: false }));
+
+    const pruner = createBatchPruner({
+      logger: mockLogger,
+      name: "zero entity",
+      retentionEnabled: () => true,
+      disabledMessage: "retention disabled",
+      firstRunDelayMs: 500,
+      getIntervalMs: () => 60_000,
+      runPrune: pruneFn,
+    });
+
+    pruner.start();
+    await jest.advanceTimersByTimeAsync(500);
+
+    expect(pruneFn).toHaveBeenCalledTimes(1);
+    expect(mockLogger.error).not.toHaveBeenCalled();
+    expect(mockLogger.info).toHaveBeenCalledTimes(1);
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      {},
+      "starting zero entity pruner",
+    );
+
+    await pruner.stop();
+  });
+
+  it("logs summary when a non-standard result shape supplies getTotalDeleted", async () => {
+    const pruneFn = jest.fn(async () => ({ removed: 7, truncated: false }));
+
+    const pruner = createBatchPruner({
+      logger: mockLogger,
+      name: "custom entity",
+      description: "custom entities",
+      retentionEnabled: () => true,
+      disabledMessage: "retention disabled",
+      firstRunDelayMs: 500,
+      getIntervalMs: () => 60_000,
+      runPrune: pruneFn,
+      getTotalDeleted: (r) => r.removed,
+    });
+
+    pruner.start();
+    await jest.advanceTimersByTimeAsync(500);
+
+    expect(mockLogger.error).not.toHaveBeenCalled();
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      { deleted: 7, truncated: false },
+      "pruned custom entities",
+    );
+
+    await pruner.stop();
   });
 });
