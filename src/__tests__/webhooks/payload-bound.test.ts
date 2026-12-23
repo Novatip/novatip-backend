@@ -199,6 +199,23 @@ describe("stored webhook payload bound", () => {
     ).toBeLessThanOrEqual(10);
   });
 
+  it("stores a test ping payload as is", async () => {
+    const webhookId = fake.seedWebhook({
+      creatorId: CREATOR_ID,
+      url: WEBHOOK_URL,
+    }).id;
+
+    await withMaxPayloadSize(2_048, async () => {
+      await sendTestPing(CREATOR_ID, webhookId);
+    });
+
+    expect(fake.deliveries[0]?.payload).toEqual(sentPayload());
+    expect(fake.deliveries[0]?.payload).toMatchObject({
+      event: "webhook.test",
+      test: true,
+    });
+  });
+
   it("bounds a test ping to a minimal record under a small configured limit", async () => {
     const webhookId = fake.seedWebhook({
       creatorId: CREATOR_ID,
