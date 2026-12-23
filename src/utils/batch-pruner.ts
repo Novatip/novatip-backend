@@ -33,7 +33,7 @@ export interface BatchPrunerLogger {
   error(obj: Record<string, unknown>, msg?: string): void;
 }
 
-export interface BatchPrunerOptions<TResult extends { truncated: boolean }> {
+interface BatchPrunerBaseOptions<TResult extends { truncated: boolean }> {
   /** Logger instance used for lifecycle and error events. */
   logger: BatchPrunerLogger;
   /** Name of the pruner, used in start and failure log messages (e.g. "placeholder creator"). */
@@ -52,10 +52,45 @@ export interface BatchPrunerOptions<TResult extends { truncated: boolean }> {
   getIntervalMs: () => number;
   /** The prune operation to execute. */
   runPrune: () => Promise<TResult>;
-  /** Optional function to determine total deleted count. */
-  getTotalDeleted?: (result: TResult) => number;
   /** Optional function providing details object for the summary log. */
   getLogDetails?: (result: TResult) => Record<string, unknown>;
+}
+
+/**
+ * Options for {@link createBatchPruner}.
+ *
+ * `getTotalDeleted` is optional only when `TResult` guarantees a numeric
+ * `deleted` field; callers with any other result shape must supply it.
+ */
+export type BatchPrunerOptions<TResult extends { truncated: boolean }> =
+  BatchPrunerBaseOptions<TResult> &
+    ([TResult] extends [{ deleted: number }]
+      ? {
+          /** Optional function to determine total deleted count (defaults to `result.deleted`). */
+          getTotalDeleted?: (result: TResult) => number;
+        }
+      : {
+          /** Function to determine total deleted count (required when `TResult` has no numeric `deleted` field). */
+          getTotalDeleted: (result: TResult) => number;
+        });
+
+function resolveTotalDeleted<TResult extends { truncated: boolean }>(
+  result: TResult,
+  name: string,
+  getTotalDeleted?: (result: TResult) => number,
+): number {
+  if (getTotalDeleted) {
+    return getTotalDeleted(result);
+  }
+
+  const candidate = (result as { deleted?: unknown } | null)?.deleted;
+  if (typeof candidate !== "number" || !Number.isFinite(candidate)) {
+    throw new Error(
+      `batch pruner "${name}" returned no numeric "deleted" field and no getTotalDeleted callback was provided`,
+    );
+  }
+
+  return candidate;
 }
 
 export interface BatchPruner {
@@ -102,9 +137,7 @@ export function createBatchPruner<TResult extends { truncated: boolean }>(
     try {
       const result = await runPrune();
 
-      const total = getTotalDeleted
-        ? getTotalDeleted(result)
-        : (result as { deleted?: number }).deleted ?? 0;
+      const total = resolveTotalDeleted(result, name, getTotalDeleted);
 
       if (total > 0) {
         const details = getLogDetails
