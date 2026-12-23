@@ -58,8 +58,6 @@ npm run check:env-docs
 npm run typecheck
 npm test
 DATABASE_URL=postgresql://postgres:postgres@localhost:5432/novatip_test \
-  npx prisma migrate deploy
-DATABASE_URL=postgresql://postgres:postgres@localhost:5432/novatip_test \
   npm run test:integration
 npm run build
 ```
@@ -75,9 +73,11 @@ The integration tests run against their own database, so CI overrides
 `DATABASE_URL` for that step only. Point it at any empty Postgres database you
 can create locally — the `postgres:postgres@localhost:5432/novatip_test` value
 above is the one CI uses. That database starts with no tables, so
-`prisma migrate deploy` must run against it before `test:integration`, every
-time it's a fresh database — skip that step and the integration tests fail
-with "relation does not exist" rather than a real test failure.
+`npm run test:integration` first runs `prisma migrate deploy` against it
+through the `pretest:integration` script. Keep that script: without it the
+integration tests fail with "relation does not exist" rather than a real test
+failure. It does nothing when `DATABASE_URL` is unset, so it never migrates
+the database named in your `.env`.
 
 `check:migration-timestamps` rejects a migration directory without a unique,
 well-formed timestamp prefix — catching a hand-renamed or colliding
