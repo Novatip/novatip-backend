@@ -172,7 +172,7 @@ export const creatorRoutes: FastifyPluginAsync = async (app) => {
             creator.id,
             body.data.email,
           );
-          if (!inCooldown) {
+          if (claimedCooldown) {
             const token = app.jwt.sign(
               {
                 sub: creator.id,
@@ -191,10 +191,6 @@ export const creatorRoutes: FastifyPluginAsync = async (app) => {
                 body.data.email,
                 confirmationUrl.toString(),
                 { slug: creator.slug, displayName: creator.displayName },
-              );
-              await recordEmailVerificationCooldown(
-                creator.id,
-                body.data.email,
               );
             } catch (err) {
               request.log.warn(
