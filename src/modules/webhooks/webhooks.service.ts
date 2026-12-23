@@ -55,10 +55,14 @@ function boundPayload(payload: DeliveryPayload, limit: number): object {
   if (Buffer.byteLength(json, "utf8") <= limit) return payload as object;
 
   if (payload.event === "tip.received") {
-    // Truncate message first — it is the largest variable field.
+    // Truncate message first — it is the largest variable field. A message
+    // that was not cut gets no ellipsis.
     const truncated: WebhookPayload = {
       ...payload,
-      message: payload.message.slice(0, 200) + "…",
+      message:
+        payload.message.length > 200
+          ? payload.message.slice(0, 200) + "…"
+          : payload.message,
     };
     const reduced = JSON.stringify(truncated);
     if (Buffer.byteLength(reduced, "utf8") <= limit) {
