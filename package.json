@@ -19,6 +19,7 @@
     "format": "prettier --write src scripts prisma",
     "typecheck": "tsc --noEmit && tsc --noEmit --project tsconfig.scripts.json",
     "test": "node --experimental-vm-modules node_modules/.bin/jest",
+    "pretest:integration": "test -z \"$DATABASE_URL\" || prisma migrate deploy",
     "test:integration": "node --experimental-vm-modules node_modules/.bin/jest --testPathPattern=integration",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
