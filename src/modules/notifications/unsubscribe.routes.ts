@@ -15,7 +15,7 @@ import { z } from "zod";
 import { updateNotificationPreferences } from "./preferences.service.js";
 import { verifyUnsubscribeToken } from "./unsubscribe-token.js";
 
-const UnsubscribeQuery = z.object({
+export const UnsubscribeQuery = z.object({
   creator: z.string().min(1),
   token: z.string().min(1),
 });

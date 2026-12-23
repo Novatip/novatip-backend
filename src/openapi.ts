@@ -132,6 +132,36 @@ const cursorParameters = [
   }),
 ];
 
+const unsubscribeParameters = [
+  {
+    ...queryParameter("creator", "ID of the creator to unsubscribe.", {
+      type: "string",
+      minLength: 1,
+    }),
+    required: true,
+  },
+  {
+    ...queryParameter(
+      "token",
+      "Signed unsubscribe token from the notification email's link.",
+      { type: "string", minLength: 1 },
+    ),
+    required: true,
+  },
+];
+const unsubscribeSuccess = {
+  description: "Email notifications are off for the creator.",
+  content: { "text/html": { schema: { type: "string" } } },
+};
+const unsubscribeResponses = {
+  "400": validationError,
+  "403": json(
+    "The unsubscribe token is not valid for this creator.",
+    schema("ErrorResponse"),
+  ),
+  "404": notFound,
+};
+
 const requestBody = (bodySchema: object, required = true) => ({
   required,
   content: { "application/json": { schema: bodySchema } },
@@ -642,6 +672,27 @@ export const openApiSpecification = {
         ),
         secured: true,
         extraResponses: { "400": validationError },
+      }),
+    },
+    "/notifications/unsubscribe": {
+      get: operation({
+        summary: "Unsubscribe from notification emails",
+        description:
+          "Public, one-click opt-out linked from notification emails. " +
+          "Authenticated by the signed token in the link, not by a session.",
+        success: unsubscribeSuccess,
+        parameters: unsubscribeParameters,
+        extraResponses: unsubscribeResponses,
+      }),
+      post: operation({
+        summary: "Unsubscribe from notification emails (RFC 8058 one-click)",
+        description:
+          "Same as the GET, for mail clients that submit the " +
+          "List-Unsubscribe-Post header's link as a POST. The parameters " +
+          "stay in the query string.",
+        success: unsubscribeSuccess,
+        parameters: unsubscribeParameters,
+        extraResponses: unsubscribeResponses,
       }),
     },
     "/webhooks": {

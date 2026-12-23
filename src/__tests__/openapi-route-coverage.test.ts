@@ -8,9 +8,10 @@
  * than re-deriving them from each routes file.
  *
  * Ignored, per the hook's own events: Fastify's automatic HEAD route for
- * every GET, and any path listed in openapi.ts's documentedRouteAliases —
- * routes that intentionally share a handler with a documented path (the
- * CSV export's five aliases) and so have no spec entry of their own.
+ * every GET, @fastify/cors's catch-all OPTIONS route, and any path listed in
+ * openapi.ts's documentedRouteAliases — routes that intentionally share a
+ * handler with a documented path (the CSV export's five aliases) and so have
+ * no spec entry of their own.
  */
 
 import type { RouteOptions } from "fastify";
@@ -50,6 +51,8 @@ async function collectRoutes(): Promise<RegisteredRoute[]> {
         : [routeOptions.method];
       for (const method of methods) {
         if (method === "HEAD") continue;
+        // @fastify/cors's catch-all preflight handler, not an API endpoint.
+        if (method === "OPTIONS" && routeOptions.url === "*") continue;
         routes.push({ method, path: toSpecPath(routeOptions.url) });
       }
     },
@@ -102,12 +105,15 @@ describe("OpenAPI route coverage", () => {
     const { RecentQuery: AnalyticsRecentQuery } = await import(
       "../modules/analytics/analytics.routes.js"
     );
+    const { UnsubscribeQuery } =
+      await import("../modules/notifications/unsubscribe.routes.js");
 
     const querySchemas = [
       { path: "/webhooks/{id}/deliveries", schema: DeliveryQuery },
       { path: "/webhooks", schema: WebhookQuery },
       { path: "/public/{slug}/recent", schema: PublicRecentQuery },
       { path: "/analytics/recent", schema: AnalyticsRecentQuery },
+      { path: "/notifications/unsubscribe", schema: UnsubscribeQuery },
     ] as const;
 
     const paths = openApiSpecification.paths as Record<
