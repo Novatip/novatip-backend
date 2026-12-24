@@ -141,6 +141,8 @@ Every variable below is read in src/config.ts; `npm run check:env-docs` checks
 this list against that file so the two cannot drift apart again.
 
 DATABASE_URL (required) - PostgreSQL connection string
+DATABASE_CONNECTION_LIMIT - Maximum Prisma connection pool size (optional; unset leaves Prisma's default; minimum: 1)
+DATABASE_POOL_TIMEOUT_SECONDS - Seconds a query may wait for a free Prisma connection (optional; unset leaves Prisma's default; minimum: 1)
 JWT_SECRET (required) - Secret for signing JWTs; must be at least 32 characters (a short secret is brute-forceable)
 JWT_EXPIRES_IN - JWT expiration time in time span format (default: 7d; examples: "30m", "12h", "7d")
 TIP_SPLITTER_CONTRACT_ID (required) - Deployed contract ID
@@ -150,6 +152,7 @@ WEBHOOK_AUTO_DISABLE_AFTER - Consecutive failed automatic deliveries before a we
 PORT - Server port (default: 3001)
 HOST - Server bind address (default: 0.0.0.0)
 NODE_ENV - development | production | test (default: development)
+LOG_LEVEL - Pino log level; overrides the NODE_ENV-derived default (default: info in production, debug otherwise; one of fatal, error, warn, info, debug, trace, silent)
 REDIS_URL - Redis URL (default: redis://localhost:6379)
 REDIS_MAX_RETRIES_PER_REQUEST - Maximum times a Redis command is retried on disconnect before failing (default: 3)
 REDIS_ENABLE_READY_CHECK - Whether ready check is performed on Redis connection (default: true)
@@ -192,9 +195,13 @@ RESOLVE_RATE_LIMIT - Per-IP cap on GET /resolve/:slug, req/min (default: 30)
 PUBLIC_RECENT_RATE_LIMIT - Per-IP cap on GET /public/:slug/recent, req/min (default: 30)
 EMAIL_VERIFICATION_RATE_LIMIT - Per-IP cap on creator email verification requests via PATCH /creators/me, req/min (default: 5)
 WEBHOOK_PING_RATE_LIMIT - Per-creator cap on POST /webhooks/:id/ping, req/min (default: 10)
+CSV_EXPORT_RATE_LIMIT - Per-user cap on GET /analytics/export, req/min (default: 5)
 APP_BASE_URL - Frontend base URL (default: http://localhost:3000)
 API_BASE_URL - Public backend base URL for email confirmation links (default: http://localhost:3001)
 CORS_ALLOWED_ORIGINS - Comma-separated origins allowed through CORS in production (default: just APP_BASE_URL; ignored outside production, where any origin is allowed)
+TRUST_PROXY - Number of proxy hops to trust; when > 0, request.ip is read from X-Forwarded-For (default: 0)
+REQUEST_TIMEOUT_MS - Maximum time to wait for a complete request body, in milliseconds (default: 10000, minimum: 1)
+CONNECTION_TIMEOUT_MS - Idle connection timeout, in milliseconds (default: 60000, minimum: 1)
 METRICS_ENABLED - Enable Prometheus metrics endpoint at /metrics (default: false)
 METRICS_TOKEN - Bearer token for /metrics authentication; if empty, /metrics is served unauthenticated and must be protected by external network controls (default: "")
 

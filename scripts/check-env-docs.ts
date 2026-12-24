@@ -46,7 +46,7 @@ const envExample = readFileSync(join(root, ".env.example"), "utf8");
 // "optionalInt" would still match "optionalInt(" correctly here — the
 // ordering below is just the safer habit, not load-bearing for correctness.
 const CALL_RE =
-  /\b(optionalIntDeprecatedFallback|optionalList|optionalBoolean|optionalInt|optional|require)\(\s*"([A-Z][A-Z0-9_]*)"/g;
+  /\b(optionalIntDeprecatedFallback|optionalIntOrNull|optionalList|optionalBoolean|optionalInt|optional|require)\(\s*"([A-Z][A-Z0-9_]*)"/g;
 
 const vars = new Map<string, { required: boolean }>();
 for (const [, fn, key] of configSource.matchAll(CALL_RE)) {

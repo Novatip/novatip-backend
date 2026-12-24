@@ -40,34 +40,49 @@ interface RegisteredRoute {
   path: string;
 }
 
-async function collectRoutes(): Promise<RegisteredRoute[]> {
+async function collectRoutes(
+  options: { metricsEnabled?: boolean } = {},
+): Promise<RegisteredRoute[]> {
   const routes: RegisteredRoute[] = [];
+  const previousMetricsEnabled = process.env["METRICS_ENABLED"];
+  if (options.metricsEnabled) {
+    process.env["METRICS_ENABLED"] = "true";
+  }
 
-  const app = await buildServer({
-    onRoute: (routeOptions: RouteOptions & { url: string }) => {
-      const methods = Array.isArray(routeOptions.method)
-        ? routeOptions.method
-        : [routeOptions.method];
-      for (const method of methods) {
-        if (method === "HEAD") continue;
-        routes.push({ method, path: toSpecPath(routeOptions.url) });
-      }
-    },
-  });
-  await app.ready();
-  await app.close();
+  try {
+    const app = await buildServer({
+      onRoute: (routeOptions: RouteOptions & { url: string }) => {
+        const methods = Array.isArray(routeOptions.method)
+          ? routeOptions.method
+          : [routeOptions.method];
+        for (const method of methods) {
+          if (method === "HEAD") continue;
+          routes.push({ method, path: toSpecPath(routeOptions.url) });
+        }
+      },
+    });
+    await app.ready();
+    await app.close();
+  } finally {
+    if (previousMetricsEnabled === undefined) {
+      delete process.env["METRICS_ENABLED"];
+    } else {
+      process.env["METRICS_ENABLED"] = previousMetricsEnabled;
+    }
+  }
 
   return routes;
 }
 
 describe("OpenAPI route coverage", () => {
   it("gives every registered route a spec entry (or a documented alias)", async () => {
-    const routes = await collectRoutes();
+    const routes = await collectRoutes({ metricsEnabled: true });
 
     // A canary against this test silently checking nothing — if onRoute
     // stops firing (a Fastify upgrade changes its contract, say), routes
     // would be empty and every assertion below would vacuously pass.
     expect(routes.length).toBeGreaterThan(20);
+    expect(routes).toContainEqual({ method: "GET", path: "/metrics" });
 
     const paths = openApiSpecification.paths as Record<
       string,

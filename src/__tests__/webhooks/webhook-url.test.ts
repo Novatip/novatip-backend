@@ -26,6 +26,8 @@ describe("webhook destination validation", () => {
     ["IPv6 link-local", "fe80::1"],
     ["IPv4-mapped loopback", "::ffff:127.0.0.1"],
     ["hex IPv4-mapped loopback", "::ffff:7f00:1"],
+    ["6to4 loopback", "2002:7f00:0001::"],
+    ["Teredo private client", "2001:0000:4136:e378:8000:63bf:f5ff:fffa"],
   ])("rejects %s (%s)", (_label, address) => {
     expect(isIP(address)).not.toBe(0);
     expect(isUnsafeWebhookAddress(address)).toBe(true);
@@ -78,6 +80,25 @@ describe("webhook destination validation", () => {
     expect(() =>
       assertWebhookUrlForRegistration("https://93.184.216.34/hook"),
     ).not.toThrow();
+  });
+
+  it.each(["2002:5db8:d822::1", "2001:0000:4136:e378:8000:63bf:a247:27dd"])(
+    "allows a 6to4/Teredo address embedding a public IPv4 (%s)",
+    (address) => {
+      expect(isUnsafeWebhookAddress(address)).toBe(false);
+      expect(() =>
+        assertWebhookUrlForRegistration(`https://[${address}]/hook`),
+      ).not.toThrow();
+    },
+  );
+
+  it("rejects a hostname resolving to a 6to4 address with a private IPv4", async () => {
+    await expect(
+      assertWebhookDestinationAllowed(
+        "https://tunnel.example/hook",
+        async () => [{ address: "2002:7f00:0001::", family: 6 }],
+      ),
+    ).rejects.toThrow(/private or reserved/);
   });
 
   it("allows a 192.0.x.x address outside the two reserved /24s (#480)", () => {

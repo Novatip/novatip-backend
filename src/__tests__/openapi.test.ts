@@ -56,10 +56,27 @@ describe("OpenAPI route", () => {
         "/webhooks/{id}/ping",
         "/webhooks/{id}/secret",
         "/openapi.json",
+        "/metrics",
       ]),
     );
 
     await app.close();
+  });
+
+  it("documents GET /metrics exposition and authentication responses", () => {
+    const metrics = openApiSpecification.paths["/metrics"]?.get;
+    const responses = metrics?.responses ?? {};
+
+    expect(Object.keys(responses)).toEqual(
+      expect.arrayContaining(["200", "401", "403"]),
+    );
+    expect(responses["200"]).toMatchObject({
+      content: {
+        "text/plain": {
+          schema: { type: "string" },
+        },
+      },
+    });
   });
 
   it("describes bearer authentication for protected routes", () => {
@@ -201,20 +218,27 @@ describe("OpenAPI route", () => {
   });
 
   it("documents Cache-Control and Content-Disposition headers on QR and CSV export routes", () => {
-    const svgHeaders =
-      openApiSpecification.paths["/qr/{slug}"]?.get?.responses?.["200"]
-        ?.headers;
+    type HeaderResponses = Record<
+      string,
+      { headers?: Record<string, unknown> } | undefined
+    >;
+    const svgHeaders = (
+      openApiSpecification.paths["/qr/{slug}"]?.get?.responses as
+        HeaderResponses | undefined
+    )?.["200"]?.headers;
     expect(svgHeaders).toHaveProperty("Cache-Control");
 
-    const pngHeaders =
-      openApiSpecification.paths["/qr/{slug}/png"]?.get?.responses?.["200"]
-        ?.headers;
+    const pngHeaders = (
+      openApiSpecification.paths["/qr/{slug}/png"]?.get?.responses as
+        HeaderResponses | undefined
+    )?.["200"]?.headers;
     expect(pngHeaders).toHaveProperty("Cache-Control");
     expect(pngHeaders).toHaveProperty("Content-Disposition");
 
-    const csvHeaders =
-      openApiSpecification.paths["/analytics/export"]?.get?.responses?.["200"]
-        ?.headers;
+    const csvHeaders = (
+      openApiSpecification.paths["/analytics/export"]?.get?.responses as
+        HeaderResponses | undefined
+    )?.["200"]?.headers;
     expect(csvHeaders).toHaveProperty("Content-Disposition");
     expect(csvHeaders).toHaveProperty("Cache-Control");
   });

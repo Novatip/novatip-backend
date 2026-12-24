@@ -75,7 +75,7 @@ function serializeReq(req: any): any {
  */
 export function buildLoggerOptions(isProduction: boolean): LoggerOptions {
   return {
-    level: isProduction ? "info" : "debug",
+    level: config.logLevel ?? (isProduction ? "info" : "debug"),
     redact: {
       paths: [
         "headers.authorization",

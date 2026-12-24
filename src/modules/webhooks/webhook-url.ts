@@ -134,6 +134,27 @@ export function isUnsafeWebhookAddress(address: string): boolean {
     return isUnsafeIpv4(bytes.slice(12).join("."));
   }
 
+  // 6to4 (2002::/16) embeds the destination IPv4 in bytes 2-5.
+  const isSixToFour = bytes[0] === 0x20 && bytes[1] === 0x02;
+  if (isSixToFour) {
+    return isUnsafeIpv4(bytes.slice(2, 6).join("."));
+  }
+
+  // Teredo (2001:0000::/32) stores the client IPv4 bitwise-inverted in the
+  // last 32 bits.
+  const isTeredo =
+    bytes[0] === 0x20 &&
+    bytes[1] === 0x01 &&
+    bytes[2] === 0x00 &&
+    bytes[3] === 0x00;
+  if (isTeredo) {
+    const clientIpv4 = bytes
+      .slice(12)
+      .map((byte) => byte ^ 0xff)
+      .join(".");
+    return isUnsafeIpv4(clientIpv4);
+  }
+
   const allZero = bytes.every((byte) => byte === 0);
   const loopback =
     bytes.slice(0, 15).every((byte) => byte === 0) && bytes[15] === 1;

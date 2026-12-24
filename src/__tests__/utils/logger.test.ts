@@ -78,3 +78,36 @@ describe("logger redaction", () => {
     expect(output).not.toContain("secret-key-xyz");
   });
 });
+
+describe("logger level", () => {
+  const originalLogLevel = process.env["LOG_LEVEL"];
+
+  afterEach(() => {
+    if (originalLogLevel === undefined) delete process.env["LOG_LEVEL"];
+    else process.env["LOG_LEVEL"] = originalLogLevel;
+  });
+
+  it("derives the level from NODE_ENV when LOG_LEVEL is unset", () => {
+    delete process.env["LOG_LEVEL"];
+
+    expect(buildLoggerOptions(true).level).toBe("info");
+    expect(buildLoggerOptions(false).level).toBe("debug");
+  });
+
+  it("lets LOG_LEVEL override both production and non-production defaults", () => {
+    process.env["LOG_LEVEL"] = "warn";
+
+    expect(buildLoggerOptions(true).level).toBe("warn");
+    expect(buildLoggerOptions(false).level).toBe("warn");
+  });
+
+  it.each(["fatal", "error", "warn", "info", "debug", "trace", "silent"])(
+    "accepts pino level %s",
+    (level) => {
+      process.env["LOG_LEVEL"] = level;
+
+      expect(buildLoggerOptions(true).level).toBe(level);
+      expect(buildLoggerOptions(false).level).toBe(level);
+    },
+  );
+});
