@@ -63,6 +63,36 @@ function isNodeEnv(value: string): value is NodeEnv {
   return (NODE_ENVS as readonly string[]).includes(value);
 }
 
+const LOG_LEVELS = [
+  "fatal",
+  "error",
+  "warn",
+  "info",
+  "debug",
+  "trace",
+  "silent",
+] as const;
+type LogLevel = (typeof LOG_LEVELS)[number];
+
+function isLogLevel(value: string): value is LogLevel {
+  return (LOG_LEVELS as readonly string[]).includes(value);
+}
+
+function resolveLogLevel(): LogLevel | null {
+  const raw = optional("LOG_LEVEL", "").trim();
+  if (raw === "") return null;
+
+  if (!isLogLevel(raw)) {
+    throw new Error(
+      `Env var LOG_LEVEL must be one of ${LOG_LEVELS.join(", ")}, got "${raw}"`,
+    );
+  }
+  return raw;
+}
+
+// Validate at startup without waiting for the logger to access the getter.
+void resolveLogLevel();
+
 const STELLAR_NETWORKS = ["testnet", "mainnet", "local"] as const;
 type StellarNetwork = (typeof STELLAR_NETWORKS)[number];
 
@@ -579,6 +609,15 @@ export const config = {
    * Defaults to 60 seconds.
    */
   connectionTimeoutMs: optionalInt("CONNECTION_TIMEOUT_MS", 60_000, 1),
+
+  /**
+   * Pino log-level override. `null` leaves the level derived from NODE_ENV
+   * (info in production, debug otherwise). Read on access so tests can vary
+   * LOG_LEVEL within one process.
+   */
+  get logLevel(): LogLevel | null {
+    return resolveLogLevel();
+  },
 
   /**
    * Whether GET /metrics serves Prometheus output. Off by default. Read on

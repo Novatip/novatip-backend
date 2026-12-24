@@ -24,6 +24,7 @@ const envKeys = [
   "METRICS_ENABLED",
   "METRICS_TOKEN",
   "NODE_ENV",
+  "LOG_LEVEL",
   "WEBHOOK_ENCRYPTION_KEY",
   "STELLAR_NETWORK",
   "SOROBAN_RPC_URL",
@@ -70,6 +71,7 @@ beforeEach(() => {
   delete process.env["METRICS_ENABLED"];
   delete process.env["METRICS_TOKEN"];
   delete process.env["NODE_ENV"];
+  delete process.env["LOG_LEVEL"];
   delete process.env["WEBHOOK_ENCRYPTION_KEY"];
   delete process.env["STELLAR_NETWORK"];
   delete process.env["SOROBAN_RPC_URL"];
@@ -144,6 +146,28 @@ describe("config", () => {
     await expect(loadConfig()).resolves.toMatchObject({
       notifications: { emailMaxPerCreatorPerHour: 0 },
     });
+  });
+});
+
+describe("config.logLevel", () => {
+  it("defaults to null when LOG_LEVEL is unset", async () => {
+    await expect(loadConfig()).resolves.toMatchObject({ logLevel: null });
+  });
+
+  it.each(["fatal", "error", "warn", "info", "debug", "trace", "silent"])(
+    "accepts pino log level %s",
+    async (level) => {
+      process.env["LOG_LEVEL"] = level;
+      await expect(loadConfig()).resolves.toMatchObject({ logLevel: level });
+    },
+  );
+
+  it("rejects a LOG_LEVEL that pino does not know", async () => {
+    process.env["LOG_LEVEL"] = "verbose";
+
+    await expect(loadConfig()).rejects.toThrow(
+      'Env var LOG_LEVEL must be one of fatal, error, warn, info, debug, trace, silent, got "verbose"',
+    );
   });
 });
 

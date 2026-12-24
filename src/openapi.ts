@@ -177,6 +177,34 @@ export const openApiSpecification = {
         },
       }),
     },
+    "/metrics": {
+      get: {
+        summary: "Get Prometheus metrics",
+        description:
+          "Served at the server root, outside the /api/v1 prefix. Disabled unless METRICS_ENABLED=true. When METRICS_TOKEN is configured, callers must send it as a Bearer token.",
+        servers: [{ url: "/", description: "Server root" }],
+        security: [{}, { bearerAuth: [] }],
+        responses: {
+          "200": {
+            description: "Prometheus text exposition format.",
+            content: {
+              "text/plain": {
+                schema: { type: "string" },
+              },
+            },
+          },
+          "401": json(
+            "Missing bearer token when METRICS_TOKEN is configured.",
+            schema("ErrorResponse"),
+          ),
+          "403": json(
+            "Bearer token did not match METRICS_TOKEN.",
+            schema("ErrorResponse"),
+          ),
+          "429": rateLimited,
+        },
+      },
+    },
     "/health": {
       get: operation({
         summary: "Simple health ping",
