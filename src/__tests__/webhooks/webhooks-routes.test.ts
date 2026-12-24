@@ -383,6 +383,22 @@ describe("PATCH /:id", () => {
     ]);
   });
 
+  it("returns 404 when the webhook disappears before the events update (#532)", async () => {
+    setWebhookEnabledMock.mockResolvedValueOnce(webhook);
+    setWebhookEventsMock.mockResolvedValueOnce(null);
+
+    const res = await app.inject({
+      method: "PATCH",
+      url: `/${WEBHOOK_ID}`,
+      headers: authHeaders(),
+      payload: { enabled: true, events: ["tip.received"] },
+    });
+
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toEqual(NOT_FOUND);
+    expect(res.json()).not.toEqual({ webhook: null });
+  });
+
   it("does not call setWebhookEvents when events is omitted", async () => {
     await app.inject({
       method: "PATCH",

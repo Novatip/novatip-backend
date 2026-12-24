@@ -23,11 +23,15 @@ export function normalizeWebhookUrl(rawUrl: string): string {
   }
 
   // The URL parser already lowercases the scheme and hostname (including
-  // canonicalizing an IPv6 literal to its compressed form) per spec, so
-  // only the path's trailing slash needs explicit handling here. The root
-  // path ("/") is left as `new URL()` always produces it for a special
-  // scheme, which is already the same for "https://host" and
-  // "https://host/" without any trimming.
+  // canonicalizing an IPv6 literal to its compressed form) per spec. It does
+  // not collapse a trailing root dot in the hostname, so strip that to match
+  // the SSRF guard's own hostname normalizer. The root path ("/") is left as
+  // `new URL()` always produces it for a special scheme, which is already the
+  // same for "https://host" and "https://host/" without any trimming.
+  if (url.hostname.endsWith(".")) {
+    url.hostname = url.hostname.replace(/\.$/, "");
+  }
+
   if (url.pathname.length > 1) {
     url.pathname = url.pathname.replace(/\/+$/, "") || "/";
   }

@@ -194,6 +194,17 @@ export const webhookRoutes: FastifyPluginAsync = async (app) => {
 
     if (body.data.events) {
       webhook = await setWebhookEvents(user.sub, id, body.data.events);
+      // The webhook can be deleted between the two updates; the second call
+      // reports that the same way the first does, so answer 404 rather than
+      // sending a 200 with a null webhook.
+      if (!webhook) {
+        return reply.status(404).send({
+          error: {
+            code: "WEBHOOK_NOT_FOUND",
+            message: "Webhook not found",
+          },
+        });
+      }
     }
 
     return reply.send({ webhook });
