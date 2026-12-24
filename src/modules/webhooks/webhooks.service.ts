@@ -79,11 +79,7 @@ function boundPayload(payload: DeliveryPayload, limit: number): object {
     return diagnostic;
   }
 
-  // Even the stripped payload doesn't fit — fall back to the tiny
-  // diagnostic marker, and failing that, nothing at all.
-  if (Buffer.byteLength(JSON.stringify(diagnostic), "utf8") <= limit) {
-    return diagnostic;
-  }
+  // Even the diagnostic marker doesn't fit — fall back to nothing at all.
   return {};
 }
 
