@@ -64,6 +64,24 @@ describe("webhook URL uniqueness", () => {
     );
   });
 
+  it("collapses a trailing root dot in the hostname (#533)", () => {
+    expect(normalizeWebhookUrl("https://hooks.example.com./hook")).toBe(
+      normalizeWebhookUrl("https://hooks.example.com/hook"),
+    );
+  });
+
+  it("rejects the trailing-dot form of a registered URL as a duplicate (#533)", async () => {
+    await createWebhook(CREATOR, "https://hooks.example.com/hook", SECRET);
+
+    await expect(
+      createWebhook(CREATOR, "https://hooks.example.com./hook", SECRET),
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      code: WEBHOOK_URL_EXISTS_CODE,
+    });
+    expect(fake.webhooks.size).toBe(1);
+  });
+
   it.each([
     ["https://hooks.example.com/hook/", "https://hooks.example.com/hook"],
     ["https://hooks.example.com/hook///", "https://hooks.example.com/hook"],
