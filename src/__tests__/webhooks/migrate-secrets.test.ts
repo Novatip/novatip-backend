@@ -33,7 +33,12 @@ const db = fakeDbForMigration();
 
 function fakeDbForMigration(): {
   webhook: {
+    findFirst: (args: {
+      where?: unknown;
+      select?: { id: true };
+    }) => Promise<{ id: string } | null>;
     findMany: (args: {
+      where?: unknown;
       select: { id: true; secret: true };
     }) => Promise<Array<{ id: string; secret: string }>>;
     updateMany: (args: {
@@ -44,7 +49,12 @@ function fakeDbForMigration(): {
 } {
   return fake.db as {
     webhook: {
+      findFirst: (args: {
+        where?: unknown;
+        select?: { id: true };
+      }) => Promise<{ id: string } | null>;
       findMany: (args: {
+        where?: unknown;
         select: { id: true; secret: true };
       }) => Promise<Array<{ id: string; secret: string }>>;
       updateMany: (args: {
@@ -93,6 +103,21 @@ describe("migrateWebhookSecrets", () => {
 
     expect(updateManySpy).not.toHaveBeenCalled();
     updateManySpy.mockRestore();
+  });
+
+  it("does no per-row work when every secret is already encrypted", async () => {
+    for (let index = 0; index < 150; index += 1) {
+      fake.seedWebhook({ creatorId: `creator_${index}` });
+    }
+    const findFirstSpy = jest.spyOn(db.webhook, "findFirst");
+    const findManySpy = jest.spyOn(db.webhook, "findMany");
+    const updateManySpy = jest.spyOn(db.webhook, "updateMany");
+
+    await expect(migrateWebhookSecrets()).resolves.toBe(0);
+
+    expect(findFirstSpy).toHaveBeenCalledTimes(1);
+    expect(findManySpy).not.toHaveBeenCalled();
+    expect(updateManySpy).not.toHaveBeenCalled();
   });
 
   it("does not double-count or throw when a concurrent migration wins", async () => {

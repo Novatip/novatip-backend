@@ -1314,6 +1314,12 @@ export const openApiSpecification = {
           id: { type: "string" },
           url: { type: "string", format: "uri" },
           enabled: { type: "boolean" },
+          consecutiveFailures: {
+            type: "integer",
+            description:
+              "Consecutive failed automatic deliveries since the last " +
+              "success or re-enable.",
+          },
           events: {
             type: "array",
             items: { type: "string", enum: ["tip.received"] },
@@ -1324,7 +1330,15 @@ export const openApiSpecification = {
           createdAt: { type: "string", format: "date-time" },
           updatedAt: { type: "string", format: "date-time" },
         },
-        required: ["id", "url", "enabled", "events", "createdAt", "updatedAt"],
+        required: [
+          "id",
+          "url",
+          "enabled",
+          "consecutiveFailures",
+          "events",
+          "createdAt",
+          "updatedAt",
+        ],
       },
       CreatedWebhook: {
         allOf: [

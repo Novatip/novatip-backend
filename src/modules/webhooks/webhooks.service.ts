@@ -31,6 +31,7 @@ import {
 } from "../metrics/metrics.service.js";
 import {
   decryptWebhookSecret,
+  ENCRYPTED_WEBHOOK_SECRET_PREFIX,
   encryptWebhookSecret,
   isEncryptedWebhookSecret,
   parseWebhookEncryptionKey,
@@ -734,6 +735,7 @@ const webhookSelect = {
   id: true,
   url: true,
   enabled: true,
+  consecutiveFailures: true,
   events: true,
   createdAt: true,
   updatedAt: true,
@@ -775,7 +777,18 @@ function getWebhookEncryptionKey(): Buffer {
  * The compare-and-set update makes concurrent startup migrations safe.
  */
 export async function migrateWebhookSecrets(): Promise<number> {
+  const legacySecretFilter = {
+    secret: { not: { startsWith: ENCRYPTED_WEBHOOK_SECRET_PREFIX } },
+  };
+
+  const pending = await db.webhook.findFirst({
+    where: legacySecretFilter,
+    select: { id: true },
+  });
+  if (pending === null) return 0;
+
   const rows = await db.webhook.findMany({
+    where: legacySecretFilter,
     select: { id: true, secret: true },
   });
   const legacyRows = rows.filter(
