@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
-const ENCRYPTED_SECRET_PREFIX = "novatip:v1:";
+export const ENCRYPTED_WEBHOOK_SECRET_PREFIX = "novatip:v1:";
 
 export function parseWebhookEncryptionKey(value: string | undefined): Buffer {
   if (value === undefined || !/^[0-9a-fA-F]{64}$/.test(value)) {
@@ -13,7 +13,7 @@ export function parseWebhookEncryptionKey(value: string | undefined): Buffer {
 }
 
 export function isEncryptedWebhookSecret(value: string): boolean {
-  return value.startsWith(ENCRYPTED_SECRET_PREFIX);
+  return value.startsWith(ENCRYPTED_WEBHOOK_SECRET_PREFIX);
 }
 
 export function encryptWebhookSecret(secret: string, key: Buffer): string {
@@ -25,7 +25,7 @@ export function encryptWebhookSecret(secret: string, key: Buffer): string {
   ]);
 
   return [
-    ENCRYPTED_SECRET_PREFIX.slice(0, -1),
+    ENCRYPTED_WEBHOOK_SECRET_PREFIX.slice(0, -1),
     iv.toString("base64url"),
     cipher.getAuthTag().toString("base64url"),
     ciphertext.toString("base64url"),

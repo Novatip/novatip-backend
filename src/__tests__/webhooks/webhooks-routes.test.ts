@@ -35,6 +35,7 @@ const webhook = {
   id: WEBHOOK_ID,
   url: "https://example.com/hook",
   enabled: true,
+  consecutiveFailures: 2,
 };
 const delivery = { id: "del_1", success: true, statusCode: 200 };
 

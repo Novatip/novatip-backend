@@ -78,11 +78,17 @@ export interface FakeNotification {
 type Select = Record<string, boolean>;
 type OrderBy = Record<string, "asc" | "desc">;
 
+interface SecretFilter {
+  equals?: string;
+  startsWith?: string;
+  not?: string | { startsWith?: string };
+}
+
 interface WebhookWhere {
   id?: string;
   creatorId?: string;
   url?: string;
-  secret?: string;
+  secret?: string | SecretFilter;
   enabled?: boolean;
   consecutiveFailures?: { gte: number };
 }
@@ -130,13 +136,31 @@ function sortBy<T extends object>(rows: T[], orderBy?: OrderBy): T[] {
   });
 }
 
+function matchesSecret(value: string, filter: string | SecretFilter): boolean {
+  if (typeof filter === "string") return value === filter;
+  if (filter.equals !== undefined && value !== filter.equals) return false;
+  if (filter.startsWith !== undefined && !value.startsWith(filter.startsWith)) {
+    return false;
+  }
+  if (typeof filter.not === "string") return value !== filter.not;
+  if (
+    filter.not?.startsWith !== undefined &&
+    value.startsWith(filter.not.startsWith)
+  ) {
+    return false;
+  }
+  return true;
+}
+
 function matches(row: FakeWebhook, where: WebhookWhere = {}): boolean {
   if (where.id !== undefined && row.id !== where.id) return false;
   if (where.creatorId !== undefined && row.creatorId !== where.creatorId) {
     return false;
   }
   if (where.url !== undefined && row.url !== where.url) return false;
-  if (where.secret !== undefined && row.secret !== where.secret) return false;
+  if (where.secret !== undefined && !matchesSecret(row.secret, where.secret)) {
+    return false;
+  }
   if (where.enabled !== undefined && row.enabled !== where.enabled) {
     return false;
   }

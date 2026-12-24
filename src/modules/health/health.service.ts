@@ -21,6 +21,13 @@ const healthLogger = logger.child({ component: "health" });
 // inside the usual orchestrator timeout window.
 const PROBE_TIMEOUT_MS = 2_000;
 
+class ProbeTimeoutError extends Error {
+  constructor() {
+    super(`probe timed out after ${PROBE_TIMEOUT_MS}ms`);
+    this.name = "ProbeTimeoutError";
+  }
+}
+
 /**
  * Tracks at most one in-flight probe per dependency so repeated readiness
  * checks during an outage coalesce onto the existing call instead of
@@ -123,8 +130,7 @@ async function timed(
       probePromise,
       new Promise<never>((_, reject) => {
         timeout = setTimeout(
-          () =>
-            reject(new Error(`probe timed out after ${PROBE_TIMEOUT_MS}ms`)),
+          () => reject(new ProbeTimeoutError()),
           PROBE_TIMEOUT_MS,
         );
       }),
@@ -135,7 +141,10 @@ async function timed(
     return {
       status: "down",
       latencyMs: Date.now() - start,
-      error: "Dependency probe failed.",
+      error:
+        err instanceof ProbeTimeoutError
+          ? err.message
+          : "Dependency probe failed.",
     };
   } finally {
     if (timeout !== undefined) clearTimeout(timeout);
